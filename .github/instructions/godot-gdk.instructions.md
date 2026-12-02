@@ -45,7 +45,8 @@ applyTo: "addons/godot_gdk/**, tests/godot/gdk/**, sample/tutorial_gdk/**, sampl
 ## C++ and Registration Conventions
 
 - Every header that includes Windows or GDK APIs must define `WIN32_LEAN_AND_MEAN` and include `<windows.h>` before Godot or GDK headers.
-- Source files under `addons\godot_gdk\src\` are named `xbox_<thing>.{cpp,h}` after the class they define, with include guards `XBOX_<THING>_H`. The one deliberate exception is `gdk_edition.h`, which gates on the Microsoft GDK SDK edition rather than defining a Godot-facing class.
+- Source files under `addons\godot_gdk\src\` are named `xbox_<thing>.{cpp,h}` after the class they define, with include guards `XBOX_<THING>_H`.
+- Each branch supports one GDK family. Do not add `_GRDK_EDITION` feature gates or compatibility fallbacks between GDK families.
 - Register new native classes in `addons\godot_gdk\src\register_types.cpp`.
 - Add new implementation files to `addons\godot_gdk\CMakeLists.txt`.
 - When exposing object-returning properties from C++, set the `PropertyInfo` class name (for example `XboxUsers` or `XboxAchievements`) so Godot does not instantiate anonymous object defaults.

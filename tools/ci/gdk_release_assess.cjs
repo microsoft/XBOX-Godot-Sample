@@ -207,11 +207,9 @@ function supportSnapshotSection(state) {
   return [
     '## Current support configuration (trusted repository data)',
     '',
-    `- Installed-GDK allowlist (\`cmake/GDKDependencies.cmake\`): \`${state.installedEditions.join(';')}\``,
-    `- Hosted vcpkg matrix default (\`.github/gdk-versions.json\`): \`${state.hosted.default}\``,
-    `- Hosted vcpkg matrix: ${state.hosted.supported.map((entry) => `\`${entry.version}\` (\`${entry.edition}\`)`).join(', ')}`,
+    `- Branch GDK family (\`.github/gdk-versions.json\`): \`${state.branchGdk.family}\``,
+    `- Branch GDK package and edition: \`${state.branchGdk.version}\` (\`${state.branchGdk.edition}\`)`,
     `- vcpkg registry baseline (\`vcpkg-configuration.json\`): \`${state.baseline}\``,
-    `- Minimum supported edition: \`${state.minimumEdition}\``,
     '',
   ].join('\n');
 }
@@ -480,8 +478,8 @@ function validateReport(report, { onWarning } = {}) {
 // A malformed report is a hard error, but a merely over-confident one is not:
 // it is downgraded to `needs_review` with the reason recorded in the posted
 // comment. `tests_only` is the verdict that invites a maintainer to move the
-// support lists without re-reading the evidence, so the bar it has to clear is
-// the bar that keeps an unvalidated SDK out of those lists.
+// branch GDK pin without re-reading the evidence, so the bar it has to clear is
+// the bar that keeps an unvalidated SDK out of the branch configuration.
 //
 // `evidence` is the trusted record of what the context builder actually fed the
 // agent. It is deliberately not sourced from the report: a model that never saw
@@ -602,40 +600,38 @@ function renderFindings({ findings, citations, owner, repo, sha }) {
   });
 }
 
-// The files that define what "supported" means. The CMake allowlist governs an
-// SDK installed on disk; the rest govern the vcpkg `ms-gdk` port a hosted
-// runner restores. They are named, not edited: this automation cannot open pull
-// requests here, and an exact patch would be pinned to the commit this report
-// describes rather than to whatever `main` looks like when someone picks the
-// work up.
-const SUPPORT_LIST_FILES = Object.freeze([
-  ['cmake/GDKDependencies.cmake', 'the allowlist of editions an installed GDK may satisfy'],
-  ['.github/gdk-versions.json', 'the hosted vcpkg matrix CI restores from'],
-  ['vcpkg-configuration.json', 'the registry baseline that pins which port versions are resolvable'],
+// These files define the branch family and the package vcpkg restores. They are
+// named, not edited: this automation cannot open pull requests here, and an
+// exact patch would be pinned to the commit this report describes rather than
+// to whatever the target branch looks like when someone picks the work up.
+const BRANCH_GDK_FILES = Object.freeze([
+  ['cmake/GDKDependencies.cmake', 'the family required by installed and vcpkg builds'],
+  ['.github/gdk-versions.json', 'the branch family, pinned package version and edition'],
+  ['vcpkg-configuration.json', 'the registry baseline, only if a newer baseline is required'],
   ['vcpkg.json', 'the `ms-gdk` version override'],
 ]);
 
 // The work differs by verdict, but every verdict ends in the same place: a
-// draft pull request that honestly records that nothing was validated.
+// draft pull request that records which validation still needs to run.
 const CLASSIFICATION_WORK = Object.freeze({
   changes_required: [
     'Work through **Required changes** above. Each entry is a permalink into the snapshot commit, so',
     '  open the current version of that file and confirm the finding still applies before changing it.',
     '- Treat **Optional improvements** as follow-up candidates, not part of this change.',
-    '- Only once the source compiles against the new edition, add it to the supported-version lists below.',
+    '- Review the release notes and code first. Update the branch pin only after confirming the change belongs on this branch.',
   ],
   tests_only: [
     'The assessor found no source change it could justify from the release notes. That is a claim about',
     '  the snapshot commit, not a guarantee — skim the release notes and the areas listed under',
     '  *Areas reviewed* before you rely on it, and reopen the question if this repository has moved since.',
-    '- If it still holds, the whole change is the supported-version lists below.',
+    '- If the release belongs to this branch family, update its pin and run the required SDK validation before claiming support.',
   ],
   needs_review: [
     'Resolve the open questions first. **Evidence gaps** above says what the assessor could not see;',
     '  close those gaps from the upstream release notes and documentation before changing anything.',
     '- Decide whether this release needs source changes. If it does, treat the required-changes path as',
-    '  the template; if it does not, it is a supported-version-list change.',
-    '- Do not move the version lists while the classification is still unresolved.',
+    '  the template; if it does not, it is a branch GDK pin update.',
+    '- Do not update the branch pin while the classification is still unresolved.',
   ],
 });
 
@@ -658,15 +654,15 @@ function renderImplementationChecklist({ report, release, sha }) {
     `   \`${sha.slice(0, 12)}\`; if the repository has moved, derive the change from what is there now rather than`,
     '   from this snapshot.',
     `2. ${work.join('\n   ')}`,
-    `3. Add GDK \`${release.version}\` (edition \`${release.edition}\`) to the supported-version lists, keeping every`,
-    '   existing entry:',
+    `3. If this release belongs to the target branch family, update its pin to GDK \`${release.version}\``,
+    `   (edition \`${release.edition}\`) after review, then run SDK validation before claiming support. If its`,
+    '   family differs, follow the branch-cut policy instead of adding a second family to this branch. Update:',
     '',
-    ...SUPPORT_LIST_FILES.map(([file, why]) => `   - \`${file}\` — ${why}`),
+    ...BRANCH_GDK_FILES.map(([file, why]) => `   - \`${file}\` — ${why}`),
     '',
-    `   The vcpkg files only change if \`ms-gdk ${release.version}\` is actually published in the public vcpkg`,
-    '   registry; check before editing them. If it is not published, this release is installed-GDK only and the',
-    '   hosted matrix stays as it is — say so in the pull request.',
-    '4. Open a **draft** pull request against `main`, linked to this issue, filling in',
+    `   Check that \`ms-gdk ${release.version}\` is actually published in the public vcpkg registry before`,
+    '   you update the package pin. Do not add a different GDK family to a branch.',
+    '4. Open a **draft** pull request against the branch that will receive this pin, linked to this issue, filling in',
     '   `.github/PULL_REQUEST_TEMPLATE.md` with every heading and checklist item intact. Under **Validation**,',
     '   state plainly that nothing has been run; do not tick a validation box and do not invent results.',
     '5. Hand it to a maintainer to build and test against the real SDK. `docs/ci/gdk-release-watch.md`',
@@ -851,7 +847,7 @@ async function publishAssessment({ github, context, core, env, root, agentOutput
   const botLogin = env.GDK_WATCH_BOT_LOGIN || DEFAULT_BOT_LOGIN;
   // The assessor is independently dispatchable, so the watcher's trusted-context
   // check does not cover it. Without this, a feature-branch dispatch could
-  // publish comments derived from that branch's snapshot of the support lists.
+  // publish comments derived from that branch's snapshot of the GDK record.
   // Untrusted runs render a preview instead.
   const trust = evaluateTrustedContext({ context, env });
   if (!trust.trusted) core.notice(`Staged preview only: ${trust.reason}.`);

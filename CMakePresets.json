@@ -135,7 +135,7 @@
         },
         {
             "name": "installed-gdk",
-            "displayName": "Installed GDK on disk, Debug (no vcpkg required; GameInput via NuGet)",
+            "displayName": "Current branch GDK on disk, Debug (no vcpkg required; GameInput via NuGet)",
             "inherits": "_base",
             "binaryDir": "${sourceDir}/build/installed-gdk",
             "cacheVariables": {
@@ -146,7 +146,7 @@
         },
         {
             "name": "installed-gdk-release",
-            "displayName": "Installed GDK on disk, Release (no vcpkg required; GameInput via NuGet)",
+            "displayName": "Current branch GDK on disk, Release (no vcpkg required; GameInput via NuGet)",
             "inherits": "installed-gdk",
             "binaryDir": "${sourceDir}/build/installed-gdk-release",
             "cacheVariables": {

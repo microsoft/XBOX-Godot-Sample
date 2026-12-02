@@ -1,11 +1,8 @@
 extends GutTest
 ## Edge-case coverage for `gdk_toolchain.gd` GDK detection.
 ##
-## The toolchain script reads `GameDKCoreLatest` and `GDK_BIN` from the
-## process environment in `_init`. We can't safely mutate process env in a
-## test (it would leak into sibling suites), so the checks here are
-## introspective — they pin the path-normalisation, the version-extraction
-## branch behavior, and the soft-fail invariants when the tools are missing.
+## The toolchain scans installed edition directories for this branch's GDK
+## family. We test selection with fixtures instead of changing process state.
 
 const XboxToolchainScript = preload("res://addons/godot_gdk_editortools/core/gdk_toolchain.gd")
 
@@ -103,51 +100,23 @@ func test_launch_detached_missing_exe_returns_negative() -> void:
 	pending("launch_detached push_error path can't be exercised under GUT without flagging the run as failed")
 
 
-# ── Path normalisation pinning ────────────────────────────────────────────
+# ── Installed family selection ────────────────────────────────────────────
 
-func test_path_normalisation_strips_backslashes() -> void:
-	# `_detect_gdk` normalises the env value via `replace("\\", "/").split("/")`.
-	# Pin the algorithm: any 6-digit numeric segment in a backslash-separated
-	# path must be discoverable.
-	var raw_examples := [
-		"C:\\Program Files (x86)\\Microsoft GDK\\251001\\",
-		"C:/Program Files (x86)/Microsoft GDK/251001/",
-		"D:\\custom\\path\\261000\\sub",
-	]
-	var expected_versions := ["251001", "251001", "261000"]
-	for i in raw_examples.size():
-		var raw: String = raw_examples[i]
-		var version := _extract_version_segment(raw)
-		assert_eq(version, expected_versions[i], "version extracted from %s" % raw)
+func test_selects_newest_edition_in_this_branch_family() -> void:
+	var editions := PackedStringArray(["251002", "260401", "260404", "261001", "2604x5"])
+	assert_eq(
+		XboxToolchainScript._select_latest_family_edition(editions, "2604"),
+		"260404",
+		"selects the newest installed edition from this branch family"
+	)
 
 
-func test_path_normalisation_ignores_non_numeric_segments() -> void:
-	# Random 6-character non-numeric strings must NOT be picked up as a
-	# version. Catches a regression where the length check is loosened.
-	var bogus := [
-		"C:\\foo\\abcdef\\bar",
-		"C:\\foo\\12345\\bar",   # 5 digits — too short
-		"C:\\foo\\1234567\\bar", # 7 digits — too long
-		"C:\\foo\\26x400\\bar",  # mixed
-	]
-	for raw in bogus:
-		assert_eq(_extract_version_segment(raw), "", "no version extracted from %s" % raw)
-
-
-func test_empty_env_yields_empty_version() -> void:
-	assert_eq(_extract_version_segment(""), "", "empty path produces empty version")
-
-
-# Re-implements the detection branch in isolation so tests don't need to
-# mutate process env. Mirrors `_detect_gdk` lines that read `GameDKCoreLatest`.
-func _extract_version_segment(raw: String) -> String:
-	if raw == "":
-		return ""
-	var parts := raw.replace("\\", "/").split("/")
-	for part in parts:
-		if part.length() == 6 and part.is_valid_int():
-			return str(part)
-	return ""
+func test_no_edition_from_another_family_is_selected() -> void:
+	assert_eq(
+		XboxToolchainScript._select_latest_family_edition(PackedStringArray(["251002", "261001"]), "2604"),
+		"",
+		"returns empty when this branch's GDK family is not installed"
+	)
 
 
 # ── Source invariants (catch silent contract drift) ───────────────────────
@@ -164,8 +133,10 @@ func test_default_gdk_bin_constant_matches_documented_path() -> void:
 
 func test_detect_gdk_uses_documented_env_vars() -> void:
 	var src := _read_script_source()
-	assert_string_contains(src, 'OS.get_environment("GameDKCoreLatest")', "GameDKCoreLatest read")
 	assert_string_contains(src, 'OS.get_environment("GDK_BIN")', "GDK_BIN read")
+	assert_string_contains(src, 'DirAccess.get_directories_at(_GDK_ROOT)', "installed editions are scanned")
+	assert_string_contains(src, '_GDK_FAMILY := "2604"', "family is branch-specific")
+	assert_false(src.contains("GameDKCoreLatest"), "must not select an arbitrary latest family")
 
 
 func test_try_bin_dir_validates_required_tools() -> void:
