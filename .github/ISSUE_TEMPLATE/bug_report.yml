@@ -47,6 +47,6 @@ body:
     attributes:
       label: Addon version and branch
       description: The addon version and Git branch in use.
-      placeholder: "2604.4.0 on main"
+      placeholder: "2604.5.0 on main"
     validations:
       required: true

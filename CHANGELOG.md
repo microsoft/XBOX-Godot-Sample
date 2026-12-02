@@ -8,10 +8,11 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
-## [2604.4.0]
+## [2604.5.0]
 
 ### Changed — BREAKING
 
+- Builds now use the April 2026 Update 5 GDK (`ms-gdk` `2604.5.7903`).
 - `main` now supports only the April 2026 GDK family. Use `release/2510` for
   the October 2025 GDK.
 - Removed the multi-GDK CMake options, edition gates, and older activation

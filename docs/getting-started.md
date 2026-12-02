@@ -641,7 +641,7 @@ cmake --preset installed-gdk
 cmake --build --preset debug-installed-gdk
 
 # Use a specific install path. CMake checks that it matches this branch's family.
-cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/260404"
+cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/260405"
 ```
 
 > **Note:** the `installed-gdk` preset is the only supported way to
