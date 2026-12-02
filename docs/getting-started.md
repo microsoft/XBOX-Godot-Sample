@@ -613,16 +613,16 @@ cmake --build --preset debug-gameinput
 
 ### Source for the Microsoft GDK dependency
 
-**Which preset should I use?**
+This repository supports one Microsoft GDK family per branch. See
+[GDK branches and support](branching-and-gdk-support.md) before you choose a
+branch. Do not select a different GDK family with a CMake option.
 
 - `VCPKG_ROOT` is set (or you're happy to set it) → **`cmake --preset default`**.
-  Resolves the Microsoft GDK + GameInput from vcpkg; no machine-wide GDK
-  install needed at build time.
-- No vcpkg, but the Microsoft GDK is installed on disk (auto-detected via
-  `%GRDKLatest%` / `%GameDK%`, pinned to a pre-approved edition with
-  `-DGDK_VERSION=<edition>`, or set explicitly with
-  `-DGDK_INSTALL_DIR=<path>`) → **`cmake --preset installed-gdk`**. No vcpkg
-  checkout or `VCPKG_ROOT` required.
+  Resolves the branch's Microsoft GDK and GameInput from vcpkg. No machine-wide
+  GDK install is needed at build time.
+- No vcpkg, but the matching Microsoft GDK family is installed on disk →
+  **`cmake --preset installed-gdk`**. No vcpkg checkout or `VCPKG_ROOT` is
+  required.
 - Neither → install [vcpkg](https://github.com/microsoft/vcpkg), set
   `VCPKG_ROOT`, then use `cmake --preset default`.
 
@@ -636,17 +636,12 @@ do, for `makepkg.exe` / `wdapp.exe` / Game Config Editor), the
 at all** — no `VCPKG_ROOT`, no vcpkg checkout, no port restore:
 
 ```powershell
-# Consume an installed Microsoft GDK. With no edition pinned, the oldest
-# pre-approved edition that is installed is selected (the broadest-compatible
-# baseline), auto-detected via %GRDKLatest% / %GameDK%.
+# Select the newest installed update in this branch's GDK family.
 cmake --preset installed-gdk
 cmake --build --preset debug-installed-gdk
 
-# Pin a specific pre-approved edition (must be in GDK_SUPPORTED_VERSIONS)
-cmake --preset installed-gdk -DGDK_VERSION=251001
-
-# Override edition selection entirely with an explicit path
-cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/251001"
+# Use a specific install path. CMake checks that it matches this branch's family.
+cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/260404"
 ```
 
 > **Note:** the `installed-gdk` preset is the only supported way to
@@ -658,13 +653,9 @@ cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft
 
 Installed mode consumes the modern `windows\` subdirectory layout of the
 Microsoft GDK (`<install>\windows\include`, `<install>\windows\lib\x64`,
-`<install>\windows\bin\x64`) that first shipped in the **October 2025**
-Microsoft GDK. The addons build against any pre-approved edition
-(see the version-selection table below); the C++ source is edition-gated on
-`grdk.h`'s `_GRDK_EDITION`, so October 2025 builds fall back to the older
-`XGameProtocol` / `XGameInvite` activation APIs and skip the handful of PlayFab
-fields added in April 2026. The legacy `GRDK\` peer layout is not supported; use
-the `default` preset (vcpkg) for older Microsoft GDK versions.
+`<install>\windows\bin\x64`). It selects the newest installed update in this
+branch's family and stops if no matching update is installed. The legacy
+`GRDK\` peer layout is not supported.
 
 **GameInput in installed mode** — the installed Microsoft GDK ships GameInput v1
 only, but the `godot_gameinput` addon targets v3. The `installed-gdk`
@@ -684,64 +675,10 @@ Source-selection options:
 | `vcpkg` (default) | Use the `ms-gdk[playfab]` vcpkg port. Set automatically by the `default` preset. Requires `VCPKG_ROOT`. |
 | `installed` | Use a Microsoft GDK install on disk. Set automatically by the `installed-gdk` preset (which also drops the vcpkg toolchain — no `VCPKG_ROOT` required). Setting this alone on the `default` preset has no effect on the vcpkg restore. |
 
-When `GDK_DEPENDENCY_SOURCE=installed`, the edition is selected from a
-maintained, pre-approved allowlist:
-
-| Option | Default | Behavior |
-|---|---|---|
-| `GDK_VERSION` | _(empty)_ | 6-digit edition from the installed allowlist. Empty selects the **oldest** pre-approved edition that is installed. Ignored when `GDK_INSTALL_DIR` is set. |
-| `GDK_SUPPORTED_VERSIONS` | See [`GDKDependencies.cmake`](../cmake/GDKDependencies.cmake) | Pre-approved editions the installed source may select. Maintainers extend this list as new editions are validated. |
-| `GDK_ALLOW_UNAPPROVED` | `OFF` | Escape hatch: allow `GDK_VERSION` to name an edition not in the allowlist (warns instead of failing). That edition is unvalidated — use at your own risk. |
-
 | `GAMEINPUT_SOURCE` | Behavior |
 |---|---|
 | `vcpkg` (default) | Use the `gameinput` vcpkg port. Requires `VCPKG_ROOT`. |
 | `nuget` | Fetch the `Microsoft.GameInput` NuGet package directly from nuget.org (no vcpkg required). Set automatically by the `installed-gdk` preset. The pinned version + SHA512 are tracked in `cmake/GDKDependencies.cmake` (override with `-DGDK_GAMEINPUT_NUGET_VERSION=<version> -DGDK_GAMEINPUT_NUGET_SHA512=<hash>`). |
-
-#### Switching GDK editions on the vcpkg path
-
-`GDK_VERSION` only applies to `GDK_DEPENDENCY_SOURCE=installed`. On the
-`default` (vcpkg) preset the Microsoft GDK edition is whatever the `ms-gdk`
-port resolves to, governed by vcpkg's own versioning — the
-`default-registry.baseline` in `vcpkg-configuration.json`. Everything
-downstream follows the port automatically: the vcpkg-provided `grdk.h` carries
-the matching `_GRDK_EDITION`, so the C++ edition gate (activation backend,
-April-2026-only PlayFab fields) and the XSAPI import lib both flip to match the
-selected edition with no extra flags.
-
-To pin a specific edition on the vcpkg path, set a top-level `overrides` entry
-in `vcpkg.json` to an `ms-gdk` version from the hosted
-[GDK matrix](../.github/gdk-versions.json). CI injects the selected version
-automatically.
-
-Then reconfigure so vcpkg re-restores the port:
-
-```powershell
-cmake --preset default
-```
-
-The `ms-gdk` port version uses the `YYMM.N.<build>` format and maps to the
-6-digit GDK edition `YYMM0N`. The current hosted versions are listed in the
-[GDK matrix](../.github/gdk-versions.json); an override must exist in the
-registry's `versions/m-/ms-gdk.json` reachable from the baseline, or vcpkg
-errors at configure time. An edition without a published port can still be
-selected through the installed-GDK path.
-
-Two coarser alternatives:
-
-- **Move the baseline** — bump `default-registry.baseline` in
-  `vcpkg-configuration.json` to a `microsoft/vcpkg` commit whose `ms-gdk`
-  baseline is the edition you want. Simpler, but it shifts *every* port.
-- **Overlay port** — supply a local `ports/ms-gdk/` (via `overlay-ports`) for an
-  edition that is not in the public registry (e.g. `260400`).
-
-> **PlayFab Game Save on October 2025 ports.** The `2510.x` `ms-gdk` ports ship
-> the PlayFab Game Save binaries (`PlayFabGameSave.{lib,dll}`) and headers, but
-> their exported CMake config omits the `Xbox::PlayFabGameSave` target (added in
-> the April 2026 `2604.x` ports). The build detects this and backfills the
-> target from the installed vcpkg layout, so `godot_playfab` configures and
-> builds against every supported edition without extra flags — see
-> `_gdk_backfill_vcpkg_playfab_gamesave` in `cmake/GDKDependencies.cmake`.
 
 ### CMake auto-detection
 

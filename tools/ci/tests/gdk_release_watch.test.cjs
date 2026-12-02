@@ -18,25 +18,17 @@ function tempDir() {
 }
 
 function makeSupportFixture({
-  editions = ['251001', '251002', '260400'],
-  hostedDefault = '2604.0.7822',
-  hosted = [
-    { version: '2604.0.7822', edition: '260400', release: 'April 2026' },
-    { version: '2510.2.6247', edition: '251002', release: 'October 2025 Update 2' },
-    { version: '2510.1.6224', edition: '251001', release: 'October 2025 Update 1' },
-  ],
+  family = '2604',
+  version = '2604.4.7897',
+  edition = '260404',
+  release = 'April 2026 Update 4',
   baseline = '0'.repeat(40),
 } = {}) {
   const root = tempDir();
-  fs.mkdirSync(path.join(root, 'cmake'), { recursive: true });
   fs.mkdirSync(path.join(root, '.github'), { recursive: true });
   fs.writeFileSync(
-    path.join(root, 'cmake', 'GDKDependencies.cmake'),
-    `# fixture\nset(GDK_SUPPORTED_VERSIONS "${editions.join(';')}"\n    CACHE STRING "Supported editions")\n`,
-  );
-  fs.writeFileSync(
     path.join(root, '.github', 'gdk-versions.json'),
-    `${JSON.stringify({ default: hostedDefault, supported: hosted }, null, 2)}\n`,
+    `${JSON.stringify({ family, version, edition, release }, null, 2)}\n`,
   );
   fs.writeFileSync(
     path.join(root, 'vcpkg-configuration.json'),
@@ -47,9 +39,9 @@ function makeSupportFixture({
 
 function makeRelease({
   id = 1,
-  tag = 'April-2026-Update-1-v2604.1.7839',
-  name = 'Microsoft GDK April 2026 Update 1',
-  asset = 'GDK_2604.1.7839.zip',
+  tag = 'April-2026-Update-5-v2604.5.7903',
+  name = 'Microsoft GDK April 2026 Update 5',
+  asset = 'GDK_2604.5.7903.zip',
   assets,
   body = 'Release notes.',
   draft = false,
@@ -238,7 +230,12 @@ test('parseGdkTag reports self-inconsistent tags instead of guessing', () => {
 // ---------------------------------------------------------------------------
 
 test('classifyRelease accepts a well-formed public GDK release', () => {
-  const release = eligible(makeRelease({ id: 42 }));
+  const release = eligible(makeRelease({
+    id: 42,
+    tag: 'April-2026-Update-1-v2604.1.7839',
+    name: 'Microsoft GDK April 2026 Update 1',
+    asset: 'GDK_2604.1.7839.zip',
+  }));
   assert.equal(release.id, 42);
   assert.equal(release.version, '2604.1.7839');
   assert.equal(release.edition, '260401');
@@ -246,14 +243,14 @@ test('classifyRelease accepts a well-formed public GDK release', () => {
   assert.equal(release.releaseLabel, 'April 2026 Update 1');
 });
 
-test('classifyRelease ignores drafts, pre-releases and editions below the minimum', () => {
+test('classifyRelease ignores drafts and pre-releases but accepts older families', () => {
   assert.equal(watch.classifyRelease(makeRelease({ draft: true })).status, 'ignored');
   assert.equal(watch.classifyRelease(makeRelease({ prerelease: true })).status, 'ignored');
   const old = watch.classifyRelease(
     makeRelease({ tag: 'June-2025-v2506.0.5000', name: 'Microsoft GDK June 2025', asset: 'GDK_2506.0.5000.zip' }),
   );
-  assert.equal(old.status, 'ignored');
-  assert.match(old.reason, /predates the minimum/);
+  assert.equal(old.status, 'eligible');
+  assert.equal(old.release.family, 2506);
 });
 
 test('classifyRelease flags metadata conflicts rather than dropping the release', () => {
@@ -275,54 +272,46 @@ test('classifyRelease flags metadata conflicts rather than dropping the release'
 // Support configuration
 // ---------------------------------------------------------------------------
 
-test('readSupportState reads both independent support lists', () => {
+test('readSupportState reads the single branch GDK record', () => {
   const state = watch.readSupportState(makeSupportFixture());
-  assert.deepEqual(state.installedEditions, ['251001', '251002', '260400']);
-  assert.equal(state.hosted.default, '2604.0.7822');
-  assert.equal(state.hosted.supported.length, 3);
+  assert.deepEqual(state.branchGdk, {
+    family: '2604',
+    version: '2604.4.7897',
+    edition: '260404',
+    release: 'April 2026 Update 4',
+  });
   assert.equal(state.baseline, '0'.repeat(40));
-  assert.equal(state.minimumEdition, String(watch.MINIMUM_EDITION));
 });
 
-test('GDK 2604.3 is enabled for installed and hosted builds', () => {
-  const state = watch.readSupportState(ROOT);
-
-  assert.ok(state.installedEditions.includes('260403'));
-  assert.deepEqual(watch.supportStatusFor('260403', state), { supported: true, hosted: true });
-});
-
-test('GDK 2604.4 is enabled for installed and hosted builds', () => {
+test('the checked-in branch record matches vcpkg', () => {
   const state = watch.readSupportState(ROOT);
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'vcpkg.json'), 'utf8'));
 
-  assert.deepEqual(watch.supportStatusFor('260404', state), { supported: true, hosted: true });
-  assert.equal(state.hosted.default, '2604.4.7897');
-  assert.equal(manifest.overrides.find((entry) => entry.name === 'ms-gdk')?.version, '2604.4.7897');
+  assert.equal(manifest.overrides.find((entry) => entry.name === 'ms-gdk')?.version, state.branchGdk.version);
 });
 
-test('readSupportState rejects malformed support configuration', () => {
+test('parseBranchGdk rejects inconsistent family, edition and release records', () => {
   assert.throws(
-    () => watch.readSupportState(makeSupportFixture({ editions: ['2604'] })),
-    /non-edition entry/,
+    () => watch.parseBranchGdk({ family: '2604', version: '2510.2.6247', edition: '251002', release: 'October 2025' }),
+    /matching YYMM/,
   );
   assert.throws(
-    () => watch.parseHostedMatrix({ default: '2604.1.7839', supported: [{ version: '2604.1.7839', edition: '260400' }] }),
+    () => watch.parseBranchGdk({ family: '2604', version: '2604.1.7839', edition: '260400', release: 'April 2026' }),
     /expected 260401/,
   );
   assert.throws(
-    () => watch.parseHostedMatrix({ default: '9999.9.9', supported: [{ version: '2604.1.7839', edition: '260401' }] }),
-    /is not in "supported"/,
+    () => watch.parseBranchGdk({ family: '2604', version: '2604.1.7839', edition: '260401', release: '' }),
+    /non-empty "release"/,
   );
   assert.throws(() => watch.parseRegistryBaseline({ 'default-registry': { baseline: 'abc' } }), /40-character/);
 });
 
-test('supportStatusFor treats the installed allowlist as the definition of support', () => {
+test('supportStatusFor includes earlier updates in the branch family only', () => {
   const state = watch.readSupportState(makeSupportFixture());
-  assert.deepEqual(watch.supportStatusFor('260400', state), { supported: true, hosted: true });
-  assert.deepEqual(watch.supportStatusFor('251003', state), { supported: false, hosted: false });
-  // Present in the hosted matrix but absent from the installed allowlist.
-  const partial = watch.readSupportState(makeSupportFixture({ editions: ['251001'] }));
-  assert.deepEqual(watch.supportStatusFor('260400', partial), { supported: false, hosted: true });
+  assert.deepEqual(watch.supportStatusFor('260400', state), { supported: true, branchPinned: false });
+  assert.deepEqual(watch.supportStatusFor('260404', state), { supported: true, branchPinned: true });
+  assert.deepEqual(watch.supportStatusFor('260405', state), { supported: false, branchPinned: false });
+  assert.deepEqual(watch.supportStatusFor('251002', state), { supported: false, branchPinned: false });
 });
 
 // ---------------------------------------------------------------------------
@@ -333,28 +322,25 @@ test('selectBacklog partitions releases and orders unsupported ones oldest first
   const state = watch.readSupportState(makeSupportFixture());
   const releases = [
     makeRelease({ id: 5, tag: 'April-2026-Update-5-v2604.5.7903', name: 'GDK April 2026 Update 5', asset: 'GDK_2604.5.7903.zip' }),
-    makeRelease({ id: 1, tag: 'April-2026-v2604.0.7822', name: 'GDK April 2026', asset: 'GDK_2604.0.7822.zip' }),
+    makeRelease({ id: 1, tag: 'April-2026-Update-4-v2604.4.7897', name: 'GDK April 2026 Update 4', asset: 'GDK_2604.4.7897.zip' }),
+    makeRelease({ id: 2, tag: 'April-2026-v2604.0.7822', name: 'GDK April 2026', asset: 'GDK_2604.0.7822.zip' }),
     makeRelease({ id: 4, tag: 'October-2025-Update-4-v2510.4.6300', name: 'GDK October 2025 Update 4', asset: 'GDK_2510.4.6300.zip' }),
     makeRelease({ id: 9, tag: 'October_2024_Update_2', name: 'GDK October 2024 Update 2', asset: null }),
     makeRelease({ id: 10, tag: 'April-2026-Update-2-v2604.3.7874', name: 'GDK April 2026 Update 2', asset: 'GDK_2604.3.7874.zip' }),
   ];
   const backlog = watch.selectBacklog({ releases, state });
   assert.deepEqual(backlog.unsupported.map((entry) => entry.edition), ['260405']);
-  assert.deepEqual(backlog.supported.map((entry) => entry.edition), ['260400']);
-  // The October 2025 family is below the minimum edition and is never queued.
+  assert.deepEqual(backlog.supported.map((entry) => entry.edition), ['260400', '260404']);
+  // The October 2025 family belongs on its release branch, not main.
   assert.deepEqual(backlog.ignored.map((entry) => entry.tag), [
     'October-2025-Update-4-v2510.4.6300',
     'October_2024_Update_2',
   ]);
   assert.equal(backlog.conflicts.length, 1);
-  // hostedListed is matrix membership, not a registry lookup. 2604.5.7903 is
-  // absent from .github/gdk-versions.json, which says nothing about whether the
-  // port exists upstream.
-  assert.equal(backlog.unsupported[0].hostedListed, false);
-  assert.equal(Object.prototype.hasOwnProperty.call(backlog.unsupported[0], 'hostedAvailable'), false);
+  assert.equal(backlog.unsupported[0].branchPinned, false);
 });
 
-test('the run summary reports hosted matrix membership without claiming registry status', async () => {
+test('the run summary reports whether a release matches the branch pin', async () => {
   const github = fakeGithub({ releases: watchReleases() });
   const core = fakeCore();
   await watch.runWatch({
@@ -364,9 +350,8 @@ test('the run summary reports hosted matrix membership without claiming registry
     env: { ...TRUSTED_ENV, GDK_WATCH_INPUTS: '{"preview":true}' },
     root: makeSupportFixture(),
   });
-  assert.match(core.summaryText, /\| Hosted matrix \|/);
-  assert.match(core.summaryText, /not listed/);
-  // "available"/"not published" would assert a vcpkg fact the watcher never checked.
+  assert.match(core.summaryText, /\| Branch pin \|/);
+  assert.match(core.summaryText, /not pinned/);
   assert.doesNotMatch(core.summaryText, /not published/);
   assert.doesNotMatch(core.summaryText, /Hosted port/);
 });
@@ -534,7 +519,7 @@ test('renderTrackingIssueBody carries a machine-readable marker and claims no su
   });
   assert.ok(body.startsWith(watch.markerPrefix(77)));
   assert.match(body, /Support is \*\*not\*\* claimed/);
-  assert.match(watch.renderTrackingIssueTitle(release), /^GDK 2604\.1\.7839 \(April 2026 Update 1\)/);
+  assert.match(watch.renderTrackingIssueTitle(release), /^GDK 2604\.5\.7903 \(April 2026 Update 5\)/);
 });
 
 test('an attacker-controlled release title cannot escape the issue table or inject a prompt line', () => {
@@ -622,8 +607,8 @@ test('evaluateTrustedContext only trusts the target repository default branch', 
 function watchReleases() {
   return [
     makeRelease({ id: 1, tag: 'April-2026-v2604.0.7822', name: 'GDK April 2026', asset: 'GDK_2604.0.7822.zip' }),
-    makeRelease({ id: 2, tag: 'April-2026-Update-1-v2604.1.7839', name: 'GDK April 2026 Update 1', asset: 'GDK_2604.1.7839.zip' }),
-    makeRelease({ id: 3, tag: 'April-2026-Update-2-v2604.2.7850', name: 'GDK April 2026 Update 2', asset: 'GDK_2604.2.7850.zip' }),
+    makeRelease({ id: 2, tag: 'April-2026-Update-5-v2604.5.7903', name: 'GDK April 2026 Update 5', asset: 'GDK_2604.5.7903.zip' }),
+    makeRelease({ id: 3, tag: 'October-2026-v2610.0.8000', name: 'GDK October 2026', asset: 'GDK_2610.0.8000.zip' }),
   ];
 }
 
@@ -678,7 +663,7 @@ test('runWatch opens one tracking issue per release but dispatches only one asse
   const dispatch = github.state.dispatches[0];
   assert.equal(dispatch.workflow_id, watch.ASSESS_WORKFLOW);
   assert.equal(dispatch.ref, 'main');
-  assert.equal(dispatch.inputs.release_tag, 'April-2026-Update-1-v2604.1.7839', 'the oldest unsupported release goes first');
+  assert.equal(dispatch.inputs.release_tag, 'April-2026-Update-5-v2604.5.7903', 'the oldest unsupported release goes first');
   assert.equal(dispatch.inputs.issue_number, String(github.state.createdIssues[0].number));
 
   const stateComment = github.state.createdComments.find((entry) => entry.body.includes('assessment-dispatched'));
@@ -746,7 +731,7 @@ test('a watcher re-run with the same run id queues a distinguishable attempt', a
   const github = fakeGithub({ releases: watchReleases() });
   const retry = {
     ...TRUSTED_ENV,
-    GDK_WATCH_INPUTS: JSON.stringify({ release_tag: 'April-2026-Update-2-v2604.2.7850', retry: true }),
+    GDK_WATCH_INPUTS: JSON.stringify({ release_tag: 'April-2026-Update-5-v2604.5.7903', retry: true }),
   };
 
   await watch.runWatch({ github, context: CONTEXT, core: fakeCore(), env: retry, root: makeSupportFixture() });
@@ -795,12 +780,12 @@ test('runWatch can be pointed at a single release and rejects a supported one', 
     github,
     context: CONTEXT,
     core: fakeCore(),
-    env: { ...TRUSTED_ENV, GDK_WATCH_INPUTS: '{"release_tag":"April-2026-Update-2-v2604.2.7850"}' },
+    env: { ...TRUSTED_ENV, GDK_WATCH_INPUTS: '{"release_tag":"April-2026-Update-5-v2604.5.7903"}' },
     root: makeSupportFixture(),
   });
   assert.equal(github.state.dispatches.length, 1);
-  assert.equal(github.state.dispatches[0].inputs.release_tag, 'April-2026-Update-2-v2604.2.7850');
-  assert.equal(result.dispatched[0].release.edition, '260402');
+  assert.equal(github.state.dispatches[0].inputs.release_tag, 'April-2026-Update-5-v2604.5.7903');
+  assert.equal(result.dispatched[0].release.edition, '260405');
 
   await assert.rejects(
     watch.runWatch({

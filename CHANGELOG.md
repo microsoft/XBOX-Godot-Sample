@@ -8,6 +8,18 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
+## [2604.4.0]
+
+### Changed — BREAKING
+
+- `main` now supports only the April 2026 GDK family. Use `release/2510` for
+  the October 2025 GDK.
+- Removed the multi-GDK CMake options, edition gates, and older activation
+  fallback. The `unsupported_on_gdk_edition` error code is no longer part of
+  the PlayFab API on this branch.
+- New addon versions use `<GDK YYMM>.<GDK update>.<project patch>`. Existing
+  `v0.x` tags stay unchanged.
+
 ## [0.3.0]
 
 ### Why

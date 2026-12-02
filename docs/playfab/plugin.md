@@ -357,9 +357,8 @@ contract for terminal ordering and retained snapshots.
 `join_arranged_lobby_async` initializes a newly created arranged lobby from
 `PlayFabLobbyJoinConfig`: capacity, access policy, owner migration, and the
 PlayFab Lobby owner-only invitation restriction. The invitation field is
-compile-time edition-gated; see the canonical `PlayFabLobbyJoinConfig` class
-documentation for its older-GDK `false`/`true` behavior. Ordinary
-`join_lobby_async` ignores all four arranged-only fields.
+supported on this branch's GDK. Ordinary `join_lobby_async` ignores all four
+arranged-only fields.
 
 ```gdscript
 var config := PlayFabLobbyJoinConfig.new()

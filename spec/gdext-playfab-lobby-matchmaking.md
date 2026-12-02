@@ -185,7 +185,8 @@ func is_empty() -> bool
 
 Every field is presence-tracked rather than value-tracked. Assigning a field marks it present; `clear_<field>()` returns it to "unchanged". This is required, not stylistic: `restrict_invites_to_lobby_owner = false` and `membership_lock = MEMBERSHIP_LOCK_UNLOCKED` are both legitimate values a title must be able to send, and a sentinel-value scheme cannot distinguish them from "leave alone". It also maps directly onto `PFLobbyDataUpdate`, whose optional fields are all pointers.
 
-`restrict_invites_to_lobby_owner` requires the April 2026 GDK (`260400`+). On older editions, posting an update that assigns it fails with `unsupported_on_gdk_edition`.
+`restrict_invites_to_lobby_owner` controls PlayFab Lobby invitations on this
+branch. When true, only the lobby owner can invite.
 
 ```gdscript
 class_name PlayFabLobbyJoinConfig
@@ -211,9 +212,8 @@ func clear_restrict_invites_to_lobby_owner() -> void
 
 `join_arranged_lobby_async()` initializes a newly created lobby from these four
 fields; later joiners do not reconfigure it. The three scalar fields always
-resolve to a native value. The invitation bool defaults to `false`, and older
-GDK builds reject only an explicit `true`. The canonical defaults, presence
-contract, compile-time edition gate, and invitation-surface distinction live in
+resolve to a native value. The invitation bool defaults to `false`. The
+canonical defaults, presence contract, and invitation-surface distinction live in
 `addons/godot_playfab/doc_classes/PlayFabLobbyJoinConfig.xml`.
 
 Titles should set capacity at join time instead of shrinking the lobby after
@@ -800,7 +800,6 @@ Use stable error codes so GDScript callers can branch:
 "lobby_update_failed"
 "lobby_update_start_failed"
 "lobby_disconnected"
-"unsupported_on_gdk_edition"
 "match_ticket_completed_failed"
 "match_ticket_cancel_lost_race"
 "match_ticket_create_failed"
@@ -813,10 +812,6 @@ Use stable error codes so GDScript callers can branch:
 `invalid_arranged_lobby_config` means the arranged join's capacity, access
 policy, or owner migration policy failed local validation before native
 allocation or narrowing; the result carries `E_INVALIDARG`.
-
-`unsupported_on_gdk_edition` with `E_NOTIMPL` means an arranged join requested
-owner-only PlayFab Lobby invitations from an addon compiled against a
-pre-April-2026 GDK.
 
 All validation failures must return an already-completed `Signal` with a failed `PlayFabResult`.
 
@@ -831,7 +826,7 @@ Add GUT coverage under `tests\godot\playfab\tests\` for:
   `PlayFabLobbyConfig` constants, and member-property round trips;
 - initialized-user arranged-join validation for capacity boundaries,
   overflow-before-narrowing, access/migration values, exact messages,
-  `E_INVALIDARG`, edition-gated owner-only invitations, and member-property
+  `E_INVALIDARG`, owner-only invitations, and member-property
   validation precedence;
 - invalid lobby configs, join identifiers, arranged-lobby connection strings, searches, and ticket configs;
 - local/remote matchmaking-member separation, remote premade validation, and join-ticket argument ordering;

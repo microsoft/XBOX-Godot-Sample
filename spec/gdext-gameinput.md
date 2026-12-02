@@ -55,7 +55,7 @@ Wrapping native state in Godot objects such as `GameInputDevice` and `GameInputR
 
 ### Why polling and callbacks are both part of the public contract
 
-[GameInput fundamentals](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-fundamentals?view=gdk-2510) and [GameInput callbacks](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/advanced/input-callbacks?view=gdk-2604) support both current-reading polling and event-driven updates. Godot gameplay code often wants both: deterministic per-frame sampling for movement/gameplay logic and connection or reading notifications for UX and device lifecycle.
+[GameInput fundamentals](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-fundamentals?view=gdk-2604) and [GameInput callbacks](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/advanced/input-callbacks?view=gdk-2604) support both current-reading polling and event-driven updates. Godot gameplay code often wants both: deterministic per-frame sampling for movement/gameplay logic and connection or reading notifications for UX and device lifecycle.
 
 The plugin should therefore expose both styles instead of forcing one. Polling covers the normal gameplay loop; callbacks keep device caches and connection state current.
 

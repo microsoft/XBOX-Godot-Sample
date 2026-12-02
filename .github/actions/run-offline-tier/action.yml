@@ -5,13 +5,12 @@ description: >-
   host, then the repo orchestrator's non-live stages (parse, GUT, bootstrap)
   with the C++ doctest and build skipped (they already ran in the build job).
 
-  This is the Godot-version axis of the build-once / test-across-versions
-  matrix: the native addons are built once per GDK edition and this action
-  validates them against each supported engine version without rebuilding.
+  This tests the branch's one GDK build against a supported Godot version
+  without rebuilding.
 
   Requires: a windows-2022 runner with the repository checked out (no submodules
   needed -- the GUT mirror + addon DLLs come from the artifact). The build job
-  for the matching GDK edition must have produced `artifact_name`.
+  the build job must have produced `artifact_name`.
 
 inputs:
   godot_version:
