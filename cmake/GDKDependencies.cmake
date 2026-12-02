@@ -572,63 +572,6 @@ function(_gdk_define_installed_targets WIN_ROOT)
     endif()
 endfunction()
 
-# Backfill `Xbox::PlayFabGameSave` on the vcpkg path when the resolved
-# `ms-gdk` port did not export it.
-#
-# The October 2025 (2510.x) ms-gdk ports ship the PlayFab Game Save binaries
-# (`lib/PlayFabGameSave.lib` + `bin/PlayFabGameSave.dll`) and headers, but
-# their exported `ms-gdk-config.cmake` omits the `Xbox::PlayFabGameSave`
-# IMPORTED target -- that target was only added in the April 2026 (2604.x)
-# port. Without this backfill, godot_playfab (which links Xbox::PlayFabGameSave)
-# fails to configure against an October 2025 ms-gdk port even though the bits
-# are present.
-#
-# Mirrors the port's own single-location Xbox::PlayFab* target shape: the
-# PlayFab NuGet does not split Debug vs Release bits, so a single
-# IMPORTED_LOCATION/IMPORTED_IMPLIB (the release layout) is correct for every
-# config. The install prefix is derived from the always-present
-# Xbox::PlayFabCore target so this works regardless of triplet/install path.
-function(_gdk_backfill_vcpkg_playfab_gamesave)
-    if(TARGET Xbox::PlayFabGameSave)
-        return()
-    endif()
-    if(NOT TARGET Xbox::PlayFabCore)
-        return()
-    endif()
-
-    get_target_property(_implib Xbox::PlayFabCore IMPORTED_IMPLIB)
-    if(NOT _implib)
-        get_target_property(_implib Xbox::PlayFabCore IMPORTED_IMPLIB_RELEASE)
-    endif()
-    if(NOT _implib)
-        return()
-    endif()
-
-    get_filename_component(_lib_dir "${_implib}" DIRECTORY)
-    get_filename_component(_root "${_lib_dir}" DIRECTORY)
-    set(_gs_lib "${_root}/lib/PlayFabGameSave.lib")
-    set(_gs_dll "${_root}/bin/PlayFabGameSave.dll")
-
-    if(NOT (EXISTS "${_gs_lib}" AND EXISTS "${_gs_dll}"))
-        message(FATAL_ERROR
-            "The resolved ms-gdk vcpkg port did not export Xbox::PlayFabGameSave "
-            "and the PlayFab Game Save binaries were not found under '${_root}' "
-            "(expected lib/PlayFabGameSave.lib + bin/PlayFabGameSave.dll). This "
-            "edition of the ms-gdk port does not provide PlayFab Game Save; pin a "
-            "newer ms-gdk version or disable PlayFab (-DBUILD_GODOT_PLAYFAB=OFF).")
-    endif()
-
-    add_library(Xbox::PlayFabGameSave SHARED IMPORTED)
-    set_target_properties(Xbox::PlayFabGameSave PROPERTIES
-        IMPORTED_LOCATION "${_gs_dll}"
-        IMPORTED_IMPLIB "${_gs_lib}"
-        MAP_IMPORTED_CONFIG_MINSIZEREL ""
-        MAP_IMPORTED_CONFIG_RELWITHDEBINFO ""
-        INTERFACE_INCLUDE_DIRECTORIES "${_root}/include")
-    message(STATUS
-        "ms-gdk port omitted Xbox::PlayFabGameSave; backfilled from ${_root}/{lib,bin}")
-endfunction()
-
 # Require the GDK (Xbox::* + Xbox::PlayFab* targets). Dispatches on the
 # resolved source -- vcpkg's ms-gdk port or an installed GDK on disk.
 # Idempotent.
@@ -653,9 +596,6 @@ function(gdk_require_ms_gdk)
                 "Could not find grdk.h through Xbox::GameRuntime. The ms-gdk package may be incomplete.")
         endif()
         _gdk_assert_gdk_family("${_gdk_grdk_header}")
-        if(BUILD_GODOT_PLAYFAB)
-            _gdk_backfill_vcpkg_playfab_gamesave()
-        endif()
     else() # installed
         _gdk_define_installed_targets("${_GDK_RESOLVED_WINDOWS_PATH}")
     endif()
