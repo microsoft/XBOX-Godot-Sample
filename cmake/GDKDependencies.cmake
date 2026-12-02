@@ -17,12 +17,10 @@ include_guard(GLOBAL)
 #
 #   - **installed GDK**: a developer's Microsoft GDK install on disk,
 #     typically at `C:\Program Files (x86)\Microsoft GDK\<version>\`.
-#     This module consumes the modern `windows\` subdirectory layout
-#     (`windows\include`, `windows\lib\x64`, `windows\bin\x64`) first
-#     shipped by the October 2025 GDK. Which edition to
-#     build against is chosen by `GDK_VERSION` from the pre-approved
-#     `GDK_SUPPORTED_VERSIONS` allowlist (see below); when unset, the oldest
-#     approved edition that is installed is used. The legacy `GRDK\` peer
+#     This module consumes the `windows\` subdirectory layout
+#     (`windows\include`, `windows\lib\x64`, `windows\bin\x64`) used by this
+#     branch's required GDK family. The newest installed update in that family
+#     is used. The legacy `GRDK\` peer
 #     layout (`ExtensionLibraries\*\Lib\x64\...`, per-library flat
 #     `Include\`) is **not** supported. Use the vcpkg source for older GDK
 #     versions.
@@ -61,7 +59,7 @@ include_guard(GLOBAL)
 # so behavior is identical at runtime.
 #
 # An explicit GDK install path can also be supplied as `-DGDK_INSTALL_DIR=<path>`.
-# The path may point at the version root (e.g. `...\260400\`), its
+# The path may point at the version root (e.g. `...\251000\`), its
 # `windows\` subdir, or its `GRDK\` peer (the latter is auto-redirected to
 # the sibling `windows\` directory).
 #
@@ -90,37 +88,15 @@ features before this module runs.")
 set_property(CACHE GDK_DEPENDENCY_SOURCE PROPERTY STRINGS vcpkg installed)
 
 set(GDK_INSTALL_DIR "" CACHE PATH
-    "Optional path to a Microsoft GDK install. May point at the version root \
-(e.g. `C:/Program Files (x86)/Microsoft GDK/251001/`), its `windows/` subdir, \
-or its `GRDK/` peer (auto-redirected to the sibling `windows/`). Takes \
-precedence over GDK_VERSION. Only used when GDK_DEPENDENCY_SOURCE is \
-`installed`.")
+    "Optional path to a Microsoft GDK install. May point at the version root, \
+its `windows/` subdir, or its `GRDK/` peer (auto-redirected to the sibling \
+`windows/`). The install must match this branch's GDK family. Only used when \
+GDK_DEPENDENCY_SOURCE is `installed`.")
 
-# Pre-approved set of Microsoft GDK editions (6-digit, e.g. 251001 = October
-# 2025, 260400 = April 2026) that the installed-GDK source may build against.
-# Maintained in-repo: extend this default when a new edition is validated.
-# `GDK_VERSION` must name one of these unless `GDK_ALLOW_UNAPPROVED` is ON.
-set(GDK_SUPPORTED_VERSIONS "251001;251002;251003;260400;260401;260402;260403;260404" CACHE STRING
-    "Semicolon-separated list of pre-approved 6-digit Microsoft GDK editions \
-the installed-GDK source may select. GDK_VERSION must be one of these unless \
-GDK_ALLOW_UNAPPROVED is ON.")
-
-# Select a specific installed Microsoft GDK edition to build against. Empty
-# (default) selects the oldest edition from GDK_SUPPORTED_VERSIONS that is
-# actually installed -- the broadest-compatible baseline. Only used when
-# GDK_DEPENDENCY_SOURCE is `installed` and GDK_INSTALL_DIR is not set.
-set(GDK_VERSION "" CACHE STRING
-    "6-digit Microsoft GDK edition to build against (e.g. 251001). Must be a \
-member of GDK_SUPPORTED_VERSIONS unless GDK_ALLOW_UNAPPROVED is ON. Empty \
-selects the oldest approved edition that is installed. Ignored when \
-GDK_INSTALL_DIR is set.")
-
-# Escape hatch: when ON, GDK_VERSION may name an edition outside
-# GDK_SUPPORTED_VERSIONS (a warning is emitted instead of a hard error),
-# letting a developer build against an edition we have not pre-approved.
-option(GDK_ALLOW_UNAPPROVED
-    "Allow GDK_VERSION to name a Microsoft GDK edition not in GDK_SUPPORTED_VERSIONS (warns instead of failing)."
-    OFF)
+# The supported family is fixed by the branch.
+set(GDK_REQUIRED_FAMILY "2510")
+# The global include guard runs this once; siblings inherit the value from root.
+set(GDK_REQUIRED_FAMILY "${GDK_REQUIRED_FAMILY}" PARENT_SCOPE)
 
 set(GAMEINPUT_SOURCE "vcpkg" CACHE STRING
     "Source for the GameInput v3 dependency. One of: vcpkg, nuget. \
@@ -213,68 +189,61 @@ function(_gdk_normalize_install_path INPUT OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
 endfunction()
 
-# Validate an explicit GDK_VERSION value: must be a 6-digit edition, and a
-# member of GDK_SUPPORTED_VERSIONS unless GDK_ALLOW_UNAPPROVED is ON. Fails
-# loudly (or warns, with the escape hatch) so a typo'd or unvetted edition is
-# caught up front rather than surfacing as a confusing "no install found".
-function(_gdk_assert_version_value VERSION)
-    if(NOT VERSION MATCHES "^[0-9][0-9][0-9][0-9][0-9][0-9]$")
+# Read the SDK edition from grdk.h and require the family selected by this
+# branch. Do not infer the edition from an install directory name.
+function(_gdk_assert_gdk_family HEADER)
+    if(NOT EXISTS "${HEADER}")
         message(FATAL_ERROR
-            "GDK_VERSION='${VERSION}' is not a valid Microsoft GDK edition. "
-            "Expected a 6-digit edition such as 251001 (October 2025) or 260400 (April 2026).")
+            "GDK family mismatch: ${HEADER} is missing; use a ${GDK_REQUIRED_FAMILY} GDK install "
+            "or main or the matching release/<YYMM> branch for another family.")
     endif()
-    if(NOT VERSION IN_LIST GDK_SUPPORTED_VERSIONS)
-        if(GDK_ALLOW_UNAPPROVED)
-            message(WARNING
-                "GDK_VERSION='${VERSION}' is not in the pre-approved list "
-                "(GDK_SUPPORTED_VERSIONS='${GDK_SUPPORTED_VERSIONS}'). Proceeding because "
-                "GDK_ALLOW_UNAPPROVED is ON -- this edition has not been validated.")
-        else()
-            message(FATAL_ERROR
-                "GDK_VERSION='${VERSION}' is not a pre-approved Microsoft GDK edition.\n"
-                "Approved editions: ${GDK_SUPPORTED_VERSIONS}.\n"
-                "Pick one of those, or set -DGDK_ALLOW_UNAPPROVED=ON to build against an "
-                "unvetted edition at your own risk.")
-        endif()
+    file(STRINGS "${HEADER}" _edition_line REGEX "^[ \t]*#define[ \t]+_GRDK_EDITION[ \t]+[0-9]+")
+    string(REGEX MATCH "[0-9][0-9][0-9][0-9][0-9][0-9]" _edition "${_edition_line}")
+    if(NOT _edition)
+        message(FATAL_ERROR "GDK family mismatch: could not read _GRDK_EDITION from ${HEADER}.")
+    endif()
+    string(SUBSTRING "${_edition}" 0 4 _family)
+    if(NOT _family STREQUAL GDK_REQUIRED_FAMILY)
+        message(FATAL_ERROR
+            "GDK family mismatch: this branch requires family ${GDK_REQUIRED_FAMILY}, "
+            "but ${HEADER} reports edition ${_edition}. Use main or the matching "
+            "release/<YYMM> branch for another GDK family.")
     endif()
 endfunction()
 
-# Resolve a GDK install `windows/` subdir under an install root (e.g.
-# `%GameDK%` or `C:/Program Files (x86)/Microsoft GDK`). When GDK_VERSION is
-# set, only that edition's `<root>/<version>/windows` is considered. When
-# unset, the oldest edition from GDK_SUPPORTED_VERSIONS that is installed
-# under this root is chosen (favoring the broadest-compatible baseline).
-# Sets `<OUT_VAR>` to the resolved `windows/` path, or empty string.
-function(_gdk_pick_approved_version ROOT OUT_VAR)
+# Select the newest installed update in this branch's family under a root.
+# Sets <OUT_VAR> to its `windows/` path, or empty string.
+function(_gdk_pick_family_version ROOT OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
     if(NOT ROOT OR NOT EXISTS "${ROOT}")
         return()
     endif()
 
-    if(GDK_VERSION)
-        if(EXISTS "${ROOT}/${GDK_VERSION}/windows/include/XGameRuntime.h")
-            set(${OUT_VAR} "${ROOT}/${GDK_VERSION}/windows" PARENT_SCOPE)
-        endif()
-        return()
-    endif()
-
-    # Unset: oldest approved edition installed under this root. NATURAL sort
-    # orders editions numerically (251001 < 260400) regardless of digit count.
-    set(_approved ${GDK_SUPPORTED_VERSIONS})
-    list(SORT _approved COMPARE NATURAL)
-    foreach(_v IN LISTS _approved)
-        if(EXISTS "${ROOT}/${_v}/windows/include/XGameRuntime.h")
-            set(${OUT_VAR} "${ROOT}/${_v}/windows" PARENT_SCOPE)
-            return()
+    file(GLOB _candidates LIST_DIRECTORIES true "${ROOT}/*")
+    list(SORT _candidates COMPARE NATURAL ORDER DESCENDING)
+    foreach(_candidate IN LISTS _candidates)
+        set(_windows "${_candidate}/windows")
+        if(EXISTS "${_windows}/include/XGameRuntime.h")
+            set(_header "${_windows}/include/grdk.h")
+            if(EXISTS "${_header}")
+                file(STRINGS "${_header}" _edition_line REGEX "^[ \t]*#define[ \t]+_GRDK_EDITION[ \t]+[0-9]+")
+                string(REGEX MATCH "[0-9][0-9][0-9][0-9][0-9][0-9]" _edition "${_edition_line}")
+                if(_edition)
+                    string(SUBSTRING "${_edition}" 0 4 _family)
+                    if(_family STREQUAL GDK_REQUIRED_FAMILY)
+                        set(${OUT_VAR} "${_windows}" PARENT_SCOPE)
+                        return()
+                    endif()
+                endif()
+            endif()
         endif()
     endforeach()
 endfunction()
 
 # Discover a GDK install `windows/` path. Resolution order:
-#   1. GDK_INSTALL_DIR (explicit override -- wins over edition selection).
-#   2. The edition chosen by GDK_VERSION (or the oldest approved installed
-#      edition when GDK_VERSION is unset), searched under %GameDK%, the
-#      default install root, and the %GRDKLatest% install root.
+#   1. GDK_INSTALL_DIR (explicit override).
+#   2. The newest update in this branch's family, searched under %GameDK%,
+#      the default install root, and the %GRDKLatest% install root.
 # Returns empty string if none found.
 function(_gdk_discover_install_path OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
@@ -284,22 +253,18 @@ function(_gdk_discover_install_path OUT_VAR)
     if(GDK_INSTALL_DIR)
         _gdk_normalize_install_path("${GDK_INSTALL_DIR}" _normalized)
         if(_normalized)
+            _gdk_assert_gdk_family("${_normalized}/include/grdk.h")
             set(${OUT_VAR} "${_normalized}" PARENT_SCOPE)
             return()
         else()
             message(FATAL_ERROR
                 "GDK_INSTALL_DIR='${GDK_INSTALL_DIR}' does not look like a GDK install with "
                 "the modern `windows/` layout.\n"
-                "Expected a path to the version root (e.g. C:/Program Files (x86)/Microsoft GDK/251001/), "
+                "Expected a path to the version root, "
                 "its `windows/` subdir, or its `GRDK/` peer. The resolved `windows/` directory must "
-                "contain `include/XGameRuntime.h`. GDK editions older than the October 2025 GDK do not "
-                "ship this layout -- use -DGDK_DEPENDENCY_SOURCE=vcpkg instead.")
+                "contain `include/XGameRuntime.h`. Use -DGDK_DEPENDENCY_SOURCE=vcpkg if the "
+                "installed GDK does not provide this layout.")
         endif()
-    endif()
-
-    # 2. Edition selection (GDK_VERSION pinned, or oldest approved installed).
-    if(GDK_VERSION)
-        _gdk_assert_version_value("${GDK_VERSION}")
     endif()
 
     # Candidate install roots that hold `<edition>/windows/...` subdirs.
@@ -319,7 +284,7 @@ function(_gdk_discover_install_path OUT_VAR)
     list(REMOVE_DUPLICATES _roots)
 
     foreach(_root IN LISTS _roots)
-        _gdk_pick_approved_version("${_root}" _win)
+        _gdk_pick_family_version("${_root}" _win)
         if(_win)
             set(${OUT_VAR} "${_win}" PARENT_SCOPE)
             return()
@@ -338,7 +303,7 @@ endfunction()
 # (tracked via _GDK_RESOLVED_FOR_INPUT). Without this, switching presets
 # in the same build dir would silently keep the prior resolution.
 function(_gdk_resolve_dependency_source)
-    set(_input_signature "${GDK_DEPENDENCY_SOURCE}|${GDK_INSTALL_DIR}|${GDK_VERSION}|${GDK_SUPPORTED_VERSIONS}|${GDK_ALLOW_UNAPPROVED}|$ENV{GRDKLatest}|$ENV{GameDK}")
+    set(_input_signature "${GDK_DEPENDENCY_SOURCE}|${GDK_INSTALL_DIR}|${GDK_REQUIRED_FAMILY}|$ENV{GRDKLatest}|$ENV{GameDK}")
     if(_GDK_RESOLVED_SOURCE AND _GDK_RESOLVED_FOR_INPUT STREQUAL "${_input_signature}")
         return()
     endif()
@@ -354,18 +319,11 @@ function(_gdk_resolve_dependency_source)
     if(_source STREQUAL "installed")
         _gdk_discover_install_path(_win)
         if(NOT _win)
-            if(GDK_VERSION)
-                set(_sel_desc "GDK_VERSION='${GDK_VERSION}'")
-            else()
-                set(_sel_desc "the oldest approved edition (GDK_SUPPORTED_VERSIONS='${GDK_SUPPORTED_VERSIONS}')")
-            endif()
             message(FATAL_ERROR
-                "GDK_DEPENDENCY_SOURCE=installed was requested but no matching GDK install was "
-                "found for ${_sel_desc}.\n"
+                "GDK_DEPENDENCY_SOURCE=installed was requested but no GDK from family ${GDK_REQUIRED_FAMILY} was found.\n"
                 "Looked for `<root>/<edition>/windows/include/XGameRuntime.h` under %GameDK%, "
                 "`C:/Program Files (x86)/Microsoft GDK`, and the %GRDKLatest% root.\n"
-                "Install one of the approved editions (e.g. `winget install --id Microsoft.Gaming.GDK --exact`), "
-                "select an installed edition with -DGDK_VERSION=<edition>, point at it with "
+                "Install an update in the ${GDK_REQUIRED_FAMILY} family, point at it with "
                 "-DGDK_INSTALL_DIR=<path>, or use the default vcpkg preset "
                 "(-DGDK_DEPENDENCY_SOURCE=vcpkg).")
         endif()
@@ -486,8 +444,8 @@ function(_gdk_define_installed_targets WIN_ROOT)
         if(NOT EXISTS "${_f}")
             message(FATAL_ERROR
                 "Installed GDK at ${WIN_ROOT} is missing required file:\n  ${_f}\n"
-                "This usually means the install is incomplete or this GDK edition pre-dates the "
-                "`windows/` layout this addon expects (October 2025 or later). Reinstall the "
+                "This usually means the install is incomplete or does not provide the "
+                "`windows/` layout this addon expects. Reinstall the "
                 "full GDK from https://github.com/microsoft/GDK or switch to the vcpkg source with "
                 "-DGDK_DEPENDENCY_SOURCE=vcpkg.")
         endif()
@@ -679,6 +637,22 @@ function(gdk_require_ms_gdk)
     if(_GDK_RESOLVED_SOURCE STREQUAL "vcpkg")
         _gdk_assert_vcpkg_toolchain()
         find_package(ms-gdk CONFIG REQUIRED)
+        if(NOT TARGET Xbox::GameRuntime)
+            message(FATAL_ERROR "The ms-gdk package did not define Xbox::GameRuntime.")
+        endif()
+        get_target_property(_gdk_include_dirs Xbox::GameRuntime INTERFACE_INCLUDE_DIRECTORIES)
+        set(_gdk_grdk_header "")
+        foreach(_include_dir IN LISTS _gdk_include_dirs)
+            if(NOT _include_dir MATCHES "^\\$<" AND EXISTS "${_include_dir}/grdk.h")
+                set(_gdk_grdk_header "${_include_dir}/grdk.h")
+                break()
+            endif()
+        endforeach()
+        if(NOT _gdk_grdk_header)
+            message(FATAL_ERROR
+                "Could not find grdk.h through Xbox::GameRuntime. The ms-gdk package may be incomplete.")
+        endif()
+        _gdk_assert_gdk_family("${_gdk_grdk_header}")
         if(BUILD_GODOT_PLAYFAB)
             _gdk_backfill_vcpkg_playfab_gamesave()
         endif()

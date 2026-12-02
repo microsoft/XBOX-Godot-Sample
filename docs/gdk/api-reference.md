@@ -1368,12 +1368,10 @@ Construction is internal — instances are produced by
 ## Activation service: `GDK.activation`
 
 `GDK.activation` is a `RefCounted` service object returned by
-`GDK.get_activation()`. It wraps `XGameActivation.h` on April 2026+ GDK editions,
-and transparently falls back to `XGameProtocol.h` + `XGameInvite.h` on October
-2025 editions (the backend is selected at compile time via `grdk.h`'s
-`_GRDK_EDITION`). Subscribe to the typed signals to
-react to protocol launches, file launches, pending invites, and accepted
-invites. `GDK.activation` owns the single native activation registration;
+`GDK.get_activation()`. It wraps `XGameProtocol.h` and `XGameInvite.h` (the
+October 2025 GDK has no `XGameActivation.h`). Subscribe to the typed signals to
+react to protocol launches, pending invites, and accepted invites. File launches
+do not fire on this branch. `GDK.activation` owns the single native activation registration;
 `GDK.multiplayer_activity` receives invite events through the same internal
 fan-out so both services see the same parsed invite dictionary.
 
@@ -1381,7 +1379,7 @@ fan-out so both services see the same parsed invite dictionary.
 
 | Method | Returns | Description |
 |--------|---------|-------------|
-| `accept_pending_invite(invite_uri)` | `XboxResult` | Accept a pending invite URI (`XGameActivationAcceptPendingInvite`, or `XGameInviteAcceptPendingInvite` on October 2025 editions) |
+| `accept_pending_invite(invite_uri)` | `XboxResult` | Accept a pending invite URI through `XGameInviteAcceptPendingInvite` |
 
 ### Signals
 

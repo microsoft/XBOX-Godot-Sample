@@ -1,6 +1,6 @@
-name: Build addons (per GDK edition)
+name: Build addons (branch GDK)
 description: >-
-  Build the XBOX Godot Sample addon DLLs against a single Microsoft GDK edition,
+  Build the XBOX Godot Sample addon DLLs against the Microsoft GDK pinned by this branch,
   run the Godot-version-independent C++ doctest once, and package the build
   output so the per-Godot test matrix can consume it without rebuilding.
 
@@ -16,14 +16,6 @@ description: >-
   to mirror both GUT versions).
 
 inputs:
-  gdk_version:
-    description: >-
-      ms-gdk vcpkg port version to pin (format YYMM.N.<build>). Blank uses the
-      registry baseline from vcpkg-configuration.json. When set, a top-level
-      `overrides` entry is injected into vcpkg.json before configure so vcpkg
-      restores exactly this edition.
-    required: false
-    default: ''
   artifact_name:
     description: Name for the uploaded build-output artifact.
     required: true
@@ -99,40 +91,16 @@ runs:
         "VCPKG_ROOT=$vr" | Out-File $env:GITHUB_ENV -Append
         Write-Host "VCPKG_ROOT=$vr (exists: $(Test-Path (Join-Path $vr 'scripts\buildsystems\vcpkg.cmake')))"
 
-    # Pin the Microsoft GDK edition for this leg by injecting a top-level
-    # `overrides` entry into vcpkg.json. `cmake --preset default` then restores
-    # exactly this ms-gdk port version regardless of the registry baseline.
-    # See docs/getting-started.md "Switching GDK editions on the vcpkg path".
-    - name: Pin ms-gdk edition ${{ inputs.gdk_version }} (vcpkg overrides)
-      shell: pwsh
-      run: |
-        $version = '${{ inputs.gdk_version }}'
-        if ([string]::IsNullOrWhiteSpace($version)) {
-          Write-Host 'No ms-gdk version for this leg; using the registry baseline.'
-          exit 0
-        }
-        $path = 'vcpkg.json'
-        $json = Get-Content $path -Raw | ConvertFrom-Json
-        $override = [pscustomobject]@{ name = 'ms-gdk'; version = $version }
-        $json | Add-Member -NotePropertyName 'overrides' -NotePropertyValue @($override) -Force
-        ($json | ConvertTo-Json -Depth 32) | Set-Content $path -Encoding utf8
-        Write-Host "Pinned ms-gdk -> $version"
-        Get-Content $path -Raw | Write-Host
-
-    # Cache key folds the GDK edition together with the committed-source and
-    # submodule-pin object SHAs (godot-cpp + GUT) AND the committed vcpkg
-    # manifest/config (vcpkg.json + vcpkg-configuration.json) -- so a dependency
-    # bump or registry-baseline change busts the cache. Every entry is a `HEAD:`
-    # object SHA (committed contents), so the working-tree vcpkg.json override
-    # above does NOT perturb them; that edition delta is captured separately by
-    # `$edition`. Together they are a stable, precise fingerprint of everything
-    # the build output depends on.
+    # Cache key includes the branch's pinned GDK edition and the committed
+    # source, vcpkg manifest/config, and submodule pins.
     - name: Compute build-output cache key
       id: key
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
-        $edition = if ([string]::IsNullOrWhiteSpace('${{ inputs.gdk_version }}')) { 'baseline' } else { '${{ inputs.gdk_version }}' }
+        $gdk = Get-Content '.github\gdk-versions.json' -Raw | ConvertFrom-Json
+        $edition = [string]$gdk.edition
+        if ($edition -notmatch '^\d{6}$') { throw "Invalid branch GDK edition '$edition'." }
         $scope = '${{ steps.scope.outputs.label }}'
         $parts = @(
           (git rev-parse HEAD:addons),
@@ -142,6 +110,7 @@ runs:
           (git rev-parse HEAD:CMakePresets.json),
           (git rev-parse HEAD:vcpkg.json),
           (git rev-parse HEAD:vcpkg-configuration.json),
+          (git rev-parse HEAD:.github/gdk-versions.json),
           (git rev-parse HEAD:godot-cpp),
           (git rev-parse HEAD:third_party/Gut),
           (git rev-parse HEAD:third_party/Gut-4.5),

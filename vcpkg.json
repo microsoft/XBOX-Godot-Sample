@@ -7,7 +7,12 @@
     "overrides": [
         {
             "name": "ms-gdk",
-            "version": "2604.4.7897"
+            "version": "2510.2.6247"
+        },
+        {
+            "name": "cpprestsdk",
+            "version": "2.10.19",
+            "port-version": 6
         }
     ],
     "default-features": [

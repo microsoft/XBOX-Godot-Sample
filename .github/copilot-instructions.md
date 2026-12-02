@@ -48,6 +48,14 @@ Output binaries land in each addon's `bin\` folder. Addon-local build logic may 
 - Treat `godot_gdk_editortools` as **editor tooling**, not as a runtime service addon.
 - When behavior changes, update the related addon-local docs, sample content, and tooling that define or demonstrate that behavior.
 - Prefer narrow, addon-local changes over repo-wide edits unless the task truly spans multiple addons.
+- Each branch supports one Microsoft GDK family. Use the newest family on `main`
+  and `release/<YYMM>` for older families; keep the branch pinned to its latest
+  update. Backport fixes from `main` to live release branches, and rebase changes
+  onto the intended PR base branch.
+- This is `release/2510`: it supports only the October 2025 GDK family. Do not
+  add April 2026 or newer GDK APIs here.
+- See [`docs/branching-and-gdk-support.md`](https://github.com/microsoft/XBOX-Godot-Sample/blob/main/docs/branching-and-gdk-support.md)
+  for branch, support, version, and backport rules.
 
 ## Path-Scoped Instructions
 

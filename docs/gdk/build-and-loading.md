@@ -146,6 +146,11 @@ native C++ sources
   -> sample\tutorial_integrated\addons\godot_gdk\bin\
 ```
 
+Every branch requires one GDK family. The vcpkg preset checks the restored
+`_GRDK_EDITION`; the installed-GDK preset selects the newest installed update
+in the branch family. A family mismatch stops the build. Use `main` for the
+newest GDK family, or the matching `release/<YYMM>` branch for another family.
+
 > **Note:** vcpkg only provides the build-time dependencies. Consumers who
 > want to **run** `makepkg.exe`, `wdapp.exe`, or the Game Config Editor
 > still need the full Microsoft GDK installed on their machine — see

@@ -26,13 +26,6 @@ const TARGET_REPO = 'microsoft/XBOX-Godot-Sample';
 const TRUSTED_REF = 'refs/heads/main';
 const ASSESS_WORKFLOW = 'gdk-release-assess.lock.yml';
 
-// Oldest edition this automation will ever queue. The October 2025 (2510)
-// family is deliberately excluded: those editions are missing GDK features the
-// addons depend on, so adding them is not a simple supported-list change. Any
-// 2510 edition already in the supported lists stays there; the watcher just
-// never proposes a new one. Keep in sync with docs/ci/gdk-release-watch.md.
-const MINIMUM_EDITION = 260400;
-
 const MARKER_NAME = 'xbox-godot-gdk-release';
 const STATE_MARKER_NAME = 'xbox-godot-gdk-release-state';
 const DEFAULT_BOT_LOGIN = 'github-actions[bot]';
@@ -179,10 +172,6 @@ function classifyRelease(release) {
     return { status: 'conflict', reason: `tag version ${parsed.version} disagrees with asset ${assets[0].name}` };
   }
 
-  if (Number(parsed.edition) < MINIMUM_EDITION) {
-    return { status: 'ignored', reason: `edition ${parsed.edition} predates the minimum supported edition ${MINIMUM_EDITION}` };
-  }
-
   return {
     status: 'eligible',
     release: {
@@ -197,40 +186,26 @@ function classifyRelease(release) {
   };
 }
 
-function parseSupportedEditions(cmakeText) {
-  const match = /set\(GDK_SUPPORTED_VERSIONS\s+"([^"]*)"/.exec(String(cmakeText));
-  if (!match) throw new WatchError('GDK_SUPPORTED_VERSIONS was not found in cmake/GDKDependencies.cmake.');
-  const editions = match[1]
-    .split(';')
-    .map((value) => value.trim())
-    .filter(Boolean);
-  if (!editions.length) throw new WatchError('GDK_SUPPORTED_VERSIONS is empty.');
-  for (const edition of editions) {
-    if (!/^\d{6}$/.test(edition)) throw new WatchError(`GDK_SUPPORTED_VERSIONS contains a non-edition entry: ${edition}`);
-  }
-  return editions;
-}
-
-function parseHostedMatrix(json) {
+function parseBranchGdk(json) {
   if (!json || typeof json !== 'object') throw new WatchError('.github/gdk-versions.json is not an object.');
-  if (typeof json.default !== 'string' || !json.default) throw new WatchError('.github/gdk-versions.json has no "default".');
-  if (!Array.isArray(json.supported) || !json.supported.length) {
-    throw new WatchError('.github/gdk-versions.json has no "supported" entries.');
+  const { family, version, edition, release } = json;
+  const parsed = /^(\d{4})\.(\d{1,2})\.(\d{1,6})$/.exec(String(version || ''));
+  if (!/^\d{4}$/.test(String(family || '')) || !parsed || parsed[1] !== String(family)) {
+    throw new WatchError('.github/gdk-versions.json must name one GDK family and a matching YYMM.N.build version.');
   }
-  const supported = json.supported.map((entry, index) => {
-    if (!entry || typeof entry !== 'object') throw new WatchError(`supported[${index}] is not an object.`);
-    const parsed = /^(\d{4})\.(\d{1,2})\.(\d{1,6})$/.exec(String(entry.version || ''));
-    if (!parsed) throw new WatchError(`supported[${index}].version is not a YYMM.N.build port version.`);
-    const expectedEdition = editionOf(Number(parsed[1]), Number(parsed[2]));
-    if (String(entry.edition) !== expectedEdition) {
-      throw new WatchError(`supported[${index}] maps ${entry.version} to edition ${entry.edition}, expected ${expectedEdition}.`);
-    }
-    return { version: entry.version, edition: expectedEdition, release: String(entry.release || '') };
-  });
-  if (!supported.some((entry) => entry.version === json.default)) {
-    throw new WatchError(`.github/gdk-versions.json "default" ${json.default} is not in "supported".`);
+  const expectedEdition = editionOf(Number(parsed[1]), Number(parsed[2]));
+  if (String(edition) !== expectedEdition) {
+    throw new WatchError(`.github/gdk-versions.json maps ${version} to edition ${edition}, expected ${expectedEdition}.`);
   }
-  return { default: json.default, supported };
+  if (typeof release !== 'string' || !release.trim()) {
+    throw new WatchError('.github/gdk-versions.json has no non-empty "release".');
+  }
+  return {
+    family: String(family),
+    version: String(version),
+    edition: expectedEdition,
+    release: release.trim(),
+  };
 }
 
 function parseRegistryBaseline(json) {
@@ -257,35 +232,18 @@ function readJsonFile(root, relative) {
   }
 }
 
-// The two support lists are independent and are not interchangeable: the CMake
-// allowlist governs an SDK installed on disk, the hosted matrix governs vcpkg
-// `ms-gdk` port versions that a GitHub-hosted runner can restore.
 function readSupportState(root) {
-  const cmakePath = path.join(root, 'cmake', 'GDKDependencies.cmake');
-  let cmakeText;
-  try {
-    cmakeText = fs.readFileSync(cmakePath, 'utf8');
-  } catch (error) {
-    throw new WatchError(`cmake/GDKDependencies.cmake could not be read: ${error.message}`);
-  }
-  const installedEditions = parseSupportedEditions(cmakeText);
-  const hosted = parseHostedMatrix(readJsonFile(root, path.join('.github', 'gdk-versions.json')));
+  const branchGdk = parseBranchGdk(readJsonFile(root, path.join('.github', 'gdk-versions.json')));
   const baseline = parseRegistryBaseline(readJsonFile(root, 'vcpkg-configuration.json'));
-  return {
-    installedEditions,
-    hosted,
-    baseline,
-    minimumEdition: String(MINIMUM_EDITION),
-  };
+  return { branchGdk, baseline };
 }
 
-// Installed-allowlist membership is what "supported" means for this repository.
-// A hosted-matrix gap alone is an availability problem, not missing support.
 function supportStatusFor(edition, state) {
-  const installed = state.installedEditions.includes(edition);
-  const hosted = state.hosted.supported.some((entry) => entry.edition === edition);
-  if (!installed) return { supported: false, hosted };
-  return { supported: true, hosted };
+  const sameFamily = String(edition).slice(0, 4) === state.branchGdk.family;
+  return {
+    supported: sameFamily && Number(edition) <= Number(state.branchGdk.edition),
+    branchPinned: sameFamily && String(edition) === state.branchGdk.edition,
+  };
 }
 
 function compareReleases(a, b) {
@@ -312,8 +270,15 @@ function selectBacklog({ releases, state }) {
       conflicts.push({ tag: String((raw && raw.tag_name) || '(untagged)'), reason: verdict.reason });
       continue;
     }
+    if (verdict.release.family < Number(state.branchGdk.family)) {
+      ignored.push({
+        tag: verdict.release.tag,
+        reason: `family ${verdict.release.family} is older than this branch's ${state.branchGdk.family} family`,
+      });
+      continue;
+    }
     const status = supportStatusFor(verdict.release.edition, state);
-    const entry = { ...verdict.release, hostedListed: status.hosted };
+    const entry = { ...verdict.release, branchPinned: status.branchPinned };
     if (status.supported) supported.push(entry);
     else unsupported.push(entry);
   }
@@ -374,8 +339,8 @@ function renderTrackingIssueBody({ release, baselineRelease, state, runUrl }) {
     `| SDK archive | \`${release.asset}\` |`,
     `| Published | ${release.publishedAt || 'unknown'} |`,
     `| Comparison baseline | ${baselineRelease ? `\`${baselineRelease.version}\` (edition \`${baselineRelease.edition}\`)` : '_none below this edition — cross-family baseline needed_'} |`,
-    `| Installed allowlist | \`${state.installedEditions.join(';')}\` |`,
-    `| Hosted matrix default | \`${state.hosted.default}\` |`,
+    `| Branch family | \`${state.branchGdk.family}\` |`,
+    `| Branch package | \`${state.branchGdk.version}\` (edition \`${state.branchGdk.edition}\`) |`,
     '',
     '### Status',
     '',
@@ -700,15 +665,11 @@ function renderSummary({ backlog, decisions, trusted, preview }) {
     '',
   ];
   if (backlog.unsupported.length) {
-    // "Hosted matrix" is membership in .github/gdk-versions.json, which is all
-    // this column knows. The watcher performs no registry lookup, so it must not
-    // imply the port is or is not published in vcpkg; the support step resolves
-    // that for the one release it actually proposes.
-    lines.push('| Release | Edition | Hosted matrix | Action |', '| --- | --- | --- | --- |');
+    lines.push('| Release | Edition | Branch pin | Action |', '| --- | --- | --- | --- |');
     for (const release of backlog.unsupported) {
       const decision = decisions.get(String(release.id));
       lines.push(
-        `| \`${release.tag}\` | \`${release.edition}\` | ${release.hostedListed ? 'listed' : 'not listed'} | ${decision ? decision.reason : 'pending'} |`,
+        `| \`${release.tag}\` | \`${release.edition}\` | ${release.branchPinned ? 'pinned' : 'not pinned'} | ${decision ? decision.reason : 'pending'} |`,
       );
     }
     lines.push('');
@@ -877,7 +838,6 @@ module.exports = {
   DEFAULT_BOT_LOGIN,
   LIMITS,
   MARKER_NAME,
-  MINIMUM_EDITION,
   STATE_MARKER_NAME,
   TARGET_REPO,
   TRACKING_LABEL,
@@ -899,10 +859,9 @@ module.exports = {
   listUpstreamReleases,
   markerPrefix,
   parseGdkTag,
-  parseHostedMatrix,
+  parseBranchGdk,
   parseRegistryBaseline,
   parseStateComment,
-  parseSupportedEditions,
   readSupportState,
   readWatchInputs,
   renderStateComment,
