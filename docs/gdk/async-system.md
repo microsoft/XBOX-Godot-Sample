@@ -277,7 +277,7 @@ Fields:
   `XboxLauncher` `XLaunchUri`-only launcher with destination validation.
 
 - `xbox_activation.cpp` / `xbox_activation.h`
-  `XboxActivation` owns the single native activation subscription (`XGameActivationRegisterForEvent` on April 2026+, or the `XGameProtocol` / `XGameInvite` registrations on October 2025) and fans out activation dictionaries to internal service listeners.
+  `XboxActivation` owns the native activation subscriptions (`XGameProtocolRegisterForActivation`, `XGameInviteRegisterForEvent`, and `XGameInviteRegisterForPendingEvent`) and fans out activation dictionaries to internal service listeners.
 
 - `xbox_multiplayer_activity.cpp` / `xbox_multiplayer_activity.h`  
   `XboxMultiplayerActivity`, `XboxMultiplayerActivityInfo`, MPA cache, recent-players staging, and invite signals forwarded from `XboxActivation`.

@@ -4,7 +4,7 @@
 		Game activation event service accessed via GDK.activation.
 	</brief_description>
 	<description>
-		Lets titles react to URI/protocol launches, file-association launches, and pending/accepted invites. The public surface is identical across GDK editions: on the April 2026 GDK ([code]260400[/code]+) it uses the unified [code]XGameActivation[/code] APIs, while on the October 2025 GDK ([code]251001[/code]) it falls back to the older [code]XGameProtocol[/code] and [code]XGameInvite[/code] APIs that XGameActivation superseded (file-association launches have no equivalent on that edition and do not fire). This service owns the single native activation subscription; [XboxMultiplayerActivity] receives invite events through the same internal event fan-out.
+		Lets titles react to URI/protocol launches and pending/accepted invites through the [code]XGameProtocol[/code] and [code]XGameInvite[/code] APIs. This branch builds against the October 2025 GDK, which has no [code]XGameActivation[/code] APIs, so file-association launches do not fire. Use the main branch (April 2026 GDK or later) for file activation. This service owns the single native activation subscription; [XboxMultiplayerActivity] receives invite events through the same internal event fan-out.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -13,7 +13,7 @@
 			<return type="XboxResult" />
 			<param index="0" name="invite_uri" type="String" />
 			<description>
-				Accepts a pending multiplayer invite by its URI. Wraps [code]XGameActivationAcceptPendingInvite[/code] (or [code]XGameInviteAcceptPendingInvite[/code] on the October 2025 GDK). Returns [code]invalid_invite_uri[/code] for blank URIs and [code]accept_pending_invite_failed[/code] for HRESULT failures.
+				Accepts a pending multiplayer invite by its URI through [code]XGameInviteAcceptPendingInvite[/code]. Returns [code]invalid_invite_uri[/code] for blank URIs and [code]accept_pending_invite_failed[/code] for HRESULT failures.
 			</description>
 		</method>
 	</methods>
@@ -53,16 +53,16 @@
 	</signals>
 	<constants>
 		<constant name="ACTIVATION_TYPE_PROTOCOL" value="0" enum="ActivationType">
-			Maps to [code]XGameActivationType::Protocol[/code].
+			Delivered from [code]XGameProtocolRegisterForActivation[/code].
 		</constant>
 		<constant name="ACTIVATION_TYPE_FILE" value="1" enum="ActivationType">
-			Maps to [code]XGameActivationType::File[/code].
+			File-association launch. Does not fire on this branch: the October 2025 GDK has no file activation API.
 		</constant>
 		<constant name="ACTIVATION_TYPE_PENDING_GAME_INVITE" value="2" enum="ActivationType">
-			Maps to [code]XGameActivationType::PendingGameInvite[/code].
+			Delivered from [code]XGameInviteRegisterForPendingEvent[/code].
 		</constant>
 		<constant name="ACTIVATION_TYPE_ACCEPTED_GAME_INVITE" value="3" enum="ActivationType">
-			Maps to [code]XGameActivationType::AcceptedGameInvite[/code].
+			Delivered from [code]XGameInviteRegisterForEvent[/code].
 		</constant>
 	</constants>
 </class>

@@ -42,3 +42,11 @@ body:
       placeholder: "260401"
     validations:
       required: true
+  - type: input
+    id: addon-version-branch
+    attributes:
+      label: Addon version and branch
+      description: The addon version and Git branch in use.
+      placeholder: "2510.2.0 on release/2510"
+    validations:
+      required: true

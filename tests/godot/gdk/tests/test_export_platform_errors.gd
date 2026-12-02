@@ -181,6 +181,22 @@ func test_ensure_detected_is_guarded_one_shot() -> void:
 	assert_string_contains(_func_body(src, "_initialize"), "_ensure_detected()",
 		"_initialize() routes through _ensure_detected()")
 
+func test_gdk_detection_uses_newest_edition_in_branch_family() -> void:
+	var roots: Array[String] = [
+		"C:/Program Files (x86)/Microsoft GDK/251002",
+		"C:/Program Files (x86)/Microsoft GDK/260401",
+		"C:/Program Files (x86)/Microsoft GDK/260404",
+		"C:/Program Files (x86)/Microsoft GDK/261001",
+	]
+	assert_eq(
+		ExportPlatform._family_roots(roots, "2604"),
+		[
+			"C:/Program Files (x86)/Microsoft GDK/260404",
+			"C:/Program Files (x86)/Microsoft GDK/260401",
+		],
+		"only branch-family installations are considered, newest first"
+	)
+
 
 # ── Export template resolution (issues #134, #144 follow-up) ─────────────
 #

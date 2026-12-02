@@ -8,6 +8,18 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
+## [2510.2.0]
+
+### Changed — BREAKING
+
+- `release/2510` supports only the October 2025 GDK family (`2510.2.6247`).
+  Use `main` for the newest GDK family.
+- Removed the multi-GDK CMake options, edition gates, and the April 2026
+  `XGameActivation` backend. File activation does not fire on this branch.
+  April 2026 PlayFab Lobby fields fail with `unsupported_on_gdk_edition`.
+- New addon versions use `<GDK YYMM>.<GDK update>.<project patch>`. Existing
+  `v0.x` tags stay unchanged.
+
 ## [0.3.0]
 
 ### Why

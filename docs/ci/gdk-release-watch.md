@@ -82,14 +82,10 @@ A release is queued only when all of these hold:
 
 - The tag parses as a GDK version (`...-v<YYMM>.<update>.<build>`), and the
   release is published and not a pre-release.
-- Its edition is at or above the minimum edition in
-  `tools/ci/gdk_release_watch.cjs`. **The October 2025 (`2510`) family is
-  deliberately below the floor**: those editions lack GDK features the addons
-  depend on, so adding one is a real porting job rather than a supported-list
-  change. Editions already pinned in the supported lists keep working; the
-  watcher just never proposes a new `2510` edition.
-- Its edition is not already in `GDK_SUPPORTED_VERSIONS` in
-  `cmake/GDKDependencies.cmake`, which is the definition of "supported".
+- The release family is not older than the branch's GDK family. Older releases
+  belong on their release branches.
+- It is newer than the branch's pinned GDK update, or it is from a newer family
+  that needs a branch cut and `main` update.
 
 Everything else is skipped with a reason recorded in the run summary.
 
@@ -201,9 +197,9 @@ the CMake/vcpkg wiring, and the packaging tooling, and returns one of:
 
 | Classification | Meaning | What the brief asks for |
 | -------------- | ------- | ----------------------- |
-| `changes_required` | A concrete call site, build setting, or packaging flow has to change. Every required change cites a real file and line range. | Re-verify each cited location against current `main`, make the change, then add the edition to the support lists. |
-| `tests_only` | Nothing in this repository needs to change; the release only needs to be added to the supported lists and validated. | Add the edition to the support lists only. |
-| `needs_review` | The notes are ambiguous or the evidence is incomplete. | Close the named evidence gaps by hand before any support-list edit. |
+| `changes_required` | A concrete call site, build setting, or packaging flow has to change. Every required change cites a real file and line range. | Re-verify each cited location against the target branch, make the change, then update its GDK pin. |
+| `tests_only` | Nothing in this repository needs to change; the release only needs to become the branch pin and be validated. | Update the branch's GDK record and vcpkg pin. |
+| `needs_review` | The notes are ambiguous or the evidence is incomplete. | Close the named evidence gaps by hand before any branch-pin edit. |
 
 Every verdict produces the same thing: one assessment comment on the tracking
 issue, carrying the report and an implementation brief. No verdict produces a
@@ -241,17 +237,16 @@ The brief always says the same five things:
    The report names the commit it describes; if the repository has moved, derive
    the change from what is there now.
 2. Do the work the verdict implies (the right-hand column of the table above).
-3. Add the edition to the supported-version lists, keeping every existing entry:
-   - `cmake/GDKDependencies.cmake` — the allowlist of editions an installed GDK
-     may satisfy.
-   - `.github/gdk-versions.json` — the hosted vcpkg matrix CI restores from.
-   - `vcpkg-configuration.json` — the registry baseline that pins which port
-     versions are resolvable.
-   - `vcpkg.json` — the `ms-gdk` version override.
+3. If the release is in the target branch family, update that branch's GDK
+   record in `.github/gdk-versions.json` and its `vcpkg.json` pin. Update
+   `cmake/GDKDependencies.cmake` when the required family changes. Do not add a
+   second family to one branch. Follow the
+   [branch policy](https://github.com/microsoft/XBOX-Godot-Sample/blob/main/docs/branching-and-gdk-support.md) when a new family needs a
+   release branch.
 
-   The vcpkg files only change if `ms-gdk <version>` is actually published in the
-   public vcpkg registry. The brief says to check; the automation does not look,
-   because the answer at pick-up time is the only one that matters.
+   Check that `ms-gdk <version>` is published in the configured vcpkg registry
+   before you update the package pin. The assessor does not check registry
+   availability; that check must happen when the change is prepared.
 4. Open a **draft** pull request filling in `.github/PULL_REQUEST_TEMPLATE.md`,
    stating under **Validation** that nothing has been run.
 5. Hand it to a maintainer to build and test against the real SDK.
@@ -298,12 +293,13 @@ write`, `pull-requests: write`, a personal access token, or a GitHub App to make
 the automation open the pull request itself. The change exists to be reviewed by
 a human, and a token with more authority does not change that.
 
-## Changing the supported floor
+## Updating a branch pin
 
-The minimum edition lives in `tools/ci/gdk_release_watch.cjs`. Raising it means
-the watcher stops proposing older editions; it does not remove anything from
-`GDK_SUPPORTED_VERSIONS`. Lowering it is only meaningful if the addons actually
-work on the older family. Update this page in the same change.
+Each branch has one GDK family in `.github/gdk-versions.json`. For a newer
+update in that family, update the branch record and `vcpkg.json` override after
+review and validation. Do not add a second family to the branch. A newer family
+uses the branch-cut process in
+[GDK branches and support](https://github.com/microsoft/XBOX-Godot-Sample/blob/main/docs/branching-and-gdk-support.md).
 
 ## Local checks
 

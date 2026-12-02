@@ -7,6 +7,8 @@ extends RefCounted
 ##   2. Default install path: C:\Program Files (x86)\Microsoft GDK\bin
 
 const _DEFAULT_GDK_BIN := "C:/Program Files (x86)/Microsoft GDK/bin"
+const _GDK_ROOT := "C:/Program Files (x86)/Microsoft GDK"
+const _GDK_FAMILY := "2510"
 
 var _bin_dir: String = ""
 var _makepkg_path: String = ""
@@ -103,19 +105,13 @@ func launch_detached(exe_path: String, args: PackedStringArray) -> int:
 
 # ── Private ─────────────────────────────────────────────────────────────────
 
-## Detects GDK installation: extracts version from GameDKCoreLatest env var
-## (e.g. "C:\Program Files (x86)\Microsoft GDK\251001\" → "251001"),
-## then resolves the bin directory from GDK_BIN env var or default path.
+## Detects the newest installed edition in this branch's GDK family, then
+## resolves the tool bin directory from GDK_BIN or the default path.
 func _detect_gdk() -> void:
-	# GameDKCoreLatest is set by the GDK installer, e.g. "C:\...\Microsoft GDK\251001\"
-	# Extract the 6-digit edition number from the path segments
-	var gdk_core: String = OS.get_environment("GameDKCoreLatest")
-	if gdk_core != "":
-		var parts: PackedStringArray = gdk_core.replace("\\", "/").split("/")
-		for part: String in parts:
-			if part.length() == 6 and part.is_valid_int():
-				_gdk_version = part
-				break
+	_gdk_version = ""
+	if DirAccess.dir_exists_absolute(_GDK_ROOT):
+		var installed_editions := DirAccess.get_directories_at(_GDK_ROOT)
+		_gdk_version = _select_latest_family_edition(PackedStringArray(installed_editions), _GDK_FAMILY)
 
 	# 1. Check GDK_BIN env var (user override)
 	var env_bin: String = OS.get_environment("GDK_BIN")
@@ -126,6 +122,16 @@ func _detect_gdk() -> void:
 
 	# 2. Default install path
 	_try_bin_dir(_DEFAULT_GDK_BIN)
+
+
+static func _select_latest_family_edition(editions: PackedStringArray, family: String) -> String:
+	var latest := ""
+	for edition in editions:
+		if edition.length() != 6 or not edition.is_valid_int() or not edition.begins_with(family):
+			continue
+		if edition > latest:
+			latest = edition
+	return latest
 
 ## Validates a bin directory by checking for required tools (makepkg, GameConfigEditor)
 ## and optional tools (XblPCSandbox, XblDevAccount). Sets paths and _is_available.

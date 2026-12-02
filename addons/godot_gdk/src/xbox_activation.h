@@ -17,18 +17,16 @@
 #include <godot_cpp/variant/dictionary.hpp>
 #include <godot_cpp/variant/string.hpp>
 
-#include "gdk_edition.h"
-
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
-#include <XGameActivation.h>
-#else
-// October 2025 GDK (251001) predates XGameActivation.h. Fall back to
-// the older XGameProtocol + XGameInvite activation APIs it supersedes.
+// The October 2025 GDK has no XGameActivation.h. Activation uses the
+// XGameProtocol and XGameInvite APIs.
+#include <grdk.h>
 #include <XGameInvite.h>
 #include <XGameProtocol.h>
-#endif
 
 namespace godot {
+
+static_assert(_GRDK_EDITION / 100 == 2510,
+        "This branch requires the October 2025 GDK family; use main or another release/<YYMM> branch.");
 
 class Xbox;
 class XboxResult;
@@ -39,17 +37,11 @@ class XboxRuntime;
 // Game activation event service for PC GDK. Exposed as GDK.activation.
 // Registers for game activation so titles can react to protocol launches,
 // file-association launches, and pending/accepted invites. The public surface
-// (signals, accept_pending_invite, ActivationType) is identical across GDK
-// editions; only the native backend differs:
-//
-//   * April 2026 GDK (260400+): the unified XGameActivation* APIs
-//     (XGameActivationRegisterForEvent / UnregisterForEvent /
-//     AcceptPendingInvite), which deliver one typed XGameActivationInfo.
-//   * October 2025 GDK (251001): XGameActivation.h does not exist, so
-//     the equivalent older APIs are used instead -- XGameProtocol* for protocol
-//     activation and XGameInvite* for pending/accepted invites (plus
-//     XGameInviteAcceptPendingInvite). File activation has no October 2025
-//     equivalent and simply does not fire on that edition.
+// (signals, accept_pending_invite, ActivationType) is the same as on main.
+// This branch uses XGameProtocol* for protocol activation and XGameInvite*
+// for pending and accepted invites (plus XGameInviteAcceptPendingInvite).
+// The October 2025 GDK has no file activation, so file_activated does not
+// fire on this branch.
 //
 // Coexistence note: XboxActivation is the sole owner of the native activation
 // subscription(s). Other services that need activation payloads subscribe to
@@ -67,22 +59,14 @@ class XboxActivation : public RefCounted {
     bool m_runtime_ready = false;
     bool m_activation_registered = false;
     uint64_t m_next_activation_listener_id = 1;
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
-    XTaskQueueRegistrationToken m_activation_token = {};
-#else
     XTaskQueueRegistrationToken m_protocol_token = {};
     XTaskQueueRegistrationToken m_pending_invite_token = {};
     XTaskQueueRegistrationToken m_accepted_invite_token = {};
-#endif
     std::vector<ActivationListener> m_activation_listeners;
 
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
-    static void CALLBACK _activation_callback(void *p_context, const XGameActivationInfo *p_activation_info);
-#else
     static void CALLBACK _protocol_callback(void *p_context, const char *p_protocol_uri);
     static void CALLBACK _pending_invite_callback(void *p_context, const char *p_invite_uri);
     static void CALLBACK _accepted_invite_callback(void *p_context, const char *p_invite_uri);
-#endif
     void notify_activation_listeners_internal(const Dictionary &p_info);
     void finish_activation_dispatch_internal(const Dictionary &p_info);
 
@@ -90,9 +74,8 @@ protected:
     static void _bind_methods();
 
 public:
-    // Mirrors XGameActivationType (stable since the April 2026 GDK); the values
-    // are fixed here so the public enum is identical on editions that predate
-    // XGameActivation.h. A static_assert in the .cpp guards against SDK drift.
+    // Mirrors XGameActivationType from the April 2026 GDK, so the public enum is
+    // the same as on main.
     enum ActivationType {
         ACTIVATION_TYPE_PROTOCOL = 0,
         ACTIVATION_TYPE_FILE = 1,
@@ -105,22 +88,15 @@ public:
     Ref<XboxResult> on_runtime_initialized();
     void shutdown();
 
-    // Accept a pending invite by URI. Wraps XGameActivationAcceptPendingInvite
-    // (April 2026 GDK) or XGameInviteAcceptPendingInvite (October 2025 GDK).
+    // Accept a pending invite by URI. Wraps XGameInviteAcceptPendingInvite.
     Ref<XboxResult> accept_pending_invite(const String &p_invite_uri);
 
     // Shared dispatch helpers: build the activation info Dictionary, emit the
     // type-specific signal, fan out to internal listeners, then emit "activated".
-    // Both native backends funnel through these so behavior is identical.
     void dispatch_protocol_activation_internal(const String &p_uri);
-    void dispatch_file_activation_internal(const String &p_file);
     void dispatch_pending_invite_internal(const String &p_invite_uri);
     void dispatch_accepted_invite_internal(const String &p_invite_uri);
 
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
-    // Internal: dispatched from the unified XGameActivation callback.
-    void handle_activation_internal(const XGameActivationInfo *p_activation_info);
-#endif
     uint64_t add_activation_listener(std::function<void(const Dictionary &)> p_callback);
     void remove_activation_listener(uint64_t p_listener_id);
 

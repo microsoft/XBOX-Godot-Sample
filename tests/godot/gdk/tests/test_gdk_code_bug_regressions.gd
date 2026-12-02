@@ -43,13 +43,13 @@ func test_activation_is_single_native_registration_owner() -> void:
 	if activation_source.is_empty() or multiplayer_source.is_empty():
 		return
 
-	_assert_contains(activation_source, "XGameActivationRegisterForEvent", "XboxActivation owns the native activation registration")
+	_assert_contains(activation_source, "XGameProtocolRegisterForActivation", "XboxActivation owns the native activation registration")
 	_assert_contains(activation_source, "add_activation_listener", "XboxActivation exposes internal listener registration")
 	_assert_contains(activation_source, "notify_activation_listeners_internal", "XboxActivation fans out native events to internal listeners")
 	_assert_contains(multiplayer_source, "activation->add_activation_listener", "XboxMultiplayerActivity subscribes to XboxActivation events")
 	_assert_contains(multiplayer_source, "activation->remove_activation_listener", "XboxMultiplayerActivity unsubscribes from XboxActivation events")
-	_assert_not_contains(multiplayer_source, "XGameActivationRegisterForEvent", "XboxMultiplayerActivity does not register a second native activation callback")
-	_assert_not_contains(multiplayer_source, "XGameActivationUnregisterForEvent", "XboxMultiplayerActivity does not unregister native activation callbacks")
+	_assert_not_contains(multiplayer_source, "XGameInviteRegisterForEvent", "XboxMultiplayerActivity does not register a second native activation callback")
+	_assert_not_contains(multiplayer_source, "XGameInviteUnregisterForEvent", "XboxMultiplayerActivity does not unregister native activation callbacks")
 
 
 func test_package_mount_finalizer_cancels_before_native_result_work() -> void:

@@ -27,6 +27,7 @@ const WINDOWS_PLATFORM_CLASS := "EditorExportPlatformWindows"
 # Category shown beside every message this platform adds to the export dialog's
 # message log.
 const MESSAGE_CATEGORY := "GDK Export"
+const _GDK_FAMILY := "2510"
 
 ## True only while the delegated Windows export is running.
 ##
@@ -998,49 +999,34 @@ static func _describe_hresult(hresult: String) -> String:
 
 func _detect_gdk() -> void:
 	var base: String = "C:\\Program Files (x86)\\Microsoft GDK"
-	var edition_roots: Array[String] = []
+	var candidate_roots: Array[String] = []
 
 	var env_roots: Array[String] = [OS.get_environment("GameDKCoreLatest"), OS.get_environment("GameDKLatest")]
 	for raw_root: String in env_roots:
 		if raw_root == "":
 			continue
 		var normalized_root: String = raw_root.trim_suffix("\\").trim_suffix("/")
-		if not edition_roots.has(normalized_root):
-			edition_roots.append(normalized_root)
+		if not candidate_roots.has(normalized_root):
+			candidate_roots.append(normalized_root)
 
 	if DirAccess.dir_exists_absolute(base):
 		var da := DirAccess.open(base)
-		if da == null:
-			_gdk_found = false
-			return
+		if da != null:
+			da.list_dir_begin()
+			var entry: String = da.get_next()
+			while entry != "":
+				if da.current_is_dir():
+					candidate_roots.append(base.path_join(entry))
+				entry = da.get_next()
+			da.list_dir_end()
 
-		var editions: Array[String] = []
-		da.list_dir_begin()
-		var entry: String = da.get_next()
-		while entry != "":
-			if da.current_is_dir() and entry.substr(0, 1).is_valid_int():
-				editions.append(entry)
-			entry = da.get_next()
-		da.list_dir_end()
-
-		editions.sort()
-		if not editions.is_empty():
-			var latest_root: String = base + "\\" + editions[-1]
-			if not edition_roots.has(latest_root):
-				edition_roots.append(latest_root)
-
-	if edition_roots.is_empty():
-		push_warning("GDK Export: Microsoft GDK not found at ", base)
-		_gdk_found = false
-		return
-
-	for root: String in edition_roots:
-		if DirAccess.dir_exists_absolute(root + "\\windows"):
+	for root: String in _family_roots(candidate_roots, _GDK_FAMILY):
+		if DirAccess.dir_exists_absolute(root.path_join("windows")):
 			_gdk_root = root
 			break
 
 	if _gdk_root == "":
-		push_warning("GDK Export: No Windows-layout GDK installation was found")
+		push_warning("GDK Export: No Windows-layout GDK installation for family ", _GDK_FAMILY, " was found")
 		_gdk_found = false
 		return
 
@@ -1057,6 +1043,18 @@ func _detect_gdk() -> void:
 	else:
 		push_warning("GDK Export: GDK tools not found")
 		_gdk_found = false
+
+static func _family_roots(roots: Array[String], family: String) -> Array[String]:
+	var matching: Array[String] = []
+	for raw_root: String in roots:
+		var root := raw_root.trim_suffix("\\").trim_suffix("/").replace("\\", "/")
+		var edition := root.get_file()
+		if edition.length() == 6 and edition.is_valid_int() and edition.begins_with(family):
+			if not matching.has(root):
+				matching.append(root)
+	matching.sort()
+	matching.reverse()
+	return matching
 
 # True when the running editor is a Godot .NET (Mono) build. Only these builds
 # expose CSharpScript, and only they can export a project containing C# code.

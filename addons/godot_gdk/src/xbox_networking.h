@@ -108,8 +108,8 @@ class XboxNetworking : public RefCounted {
     XTaskQueueRegistrationToken m_port_changed_token = {};
     XTaskQueueRegistrationToken m_connectivity_changed_token = {};
 
-    // Signatures match the XNetworking.h typedefs, which - unlike
-    // XGameActivationCallback - do not carry the CALLBACK macro.
+    // Signatures match the XNetworking.h typedefs, which do not carry the
+    // CALLBACK macro.
     static void _port_changed_callback(void *p_context, uint16_t p_port);
     static void _connectivity_hint_changed_callback(void *p_context, const XNetworkingConnectivityHint *p_hint);
 

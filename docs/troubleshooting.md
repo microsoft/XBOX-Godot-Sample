@@ -189,6 +189,19 @@ preset does not require vcpkg at all — see
    again — partial manifest installs from an interrupted previous run can
    leave the cache in an inconsistent state.
 
+## GDK family mismatch
+
+**Symptom:** CMake reports `GDK family mismatch`, or compilation reports that
+the branch requires the October 2025 GDK family.
+
+**Cause:** This branch supports one GDK family. The installed SDK or the
+restored vcpkg package belongs to another family.
+
+**Fix:** Install an update from this branch's GDK family and configure again.
+For another family, use `main` (newest family) or that family's
+`release/<YYMM>` branch. Do not select a different
+family with a CMake option.
+
 > **Note:** vcpkg covers everything you need to **build** the addons. You
 > still need a full Microsoft GDK install on machines that need to **run**
 > packaging tools (`makepkg.exe`, `wdapp.exe`, Game Config Editor).

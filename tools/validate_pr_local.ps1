@@ -53,14 +53,6 @@
     the candidate's .github/godot-versions.json supported list. Success applies
     to those selected versions only; unselected versions do not affect status.
 
-.PARAMETER GdkVersion
-    Pin the build to a specific ms-gdk version, which must appear in the
-    candidate's .github/gdk-versions.json supported list. Without it the build
-    resolves ms-gdk from the candidate's vcpkg.json and registry baseline, which
-    is not necessarily the default that manifest declares. Only one GDK is built
-    per run: a second GDK means a full reconfigure plus the whole engine matrix
-    again, which is hours of additional live writes.
-
 .PARAMETER NoComment
     Produce the report but do not post it to the pull request.
 
@@ -75,10 +67,6 @@
     # engine is usually enough to justify the change.
     pwsh -NoLogo -NoProfile -File .\tools\validate_pr_local.ps1 -PullRequest 202 -AllowLiveWrites -GodotVersion 4.6.1-stable
 
-.EXAMPLE
-    # Validate a supported edition the pull request adds without promoting it to
-    # default, which the plain build would otherwise never resolve.
-    pwsh -NoLogo -NoProfile -File .\tools\validate_pr_local.ps1 -PullRequest 202 -AllowLiveWrites -GdkVersion 2604.2.7849
 #>
 [CmdletBinding()]
 param(
@@ -90,7 +78,6 @@ param(
     [switch]$DryRun,
     [string]$WorkRoot,
     [string[]]$GodotVersion,
-    [string]$GdkVersion,
     [switch]$NoComment
 )
 
@@ -323,47 +310,14 @@ function Copy-RedistributableDlls {
 function Read-GdkManifest {
     <#
     .SYNOPSIS
-        Read the candidate checkout's declared GDK support list.
+        Read and validate the candidate checkout's branch GDK record.
     #>
     param([Parameter(Mandatory = $true)][string]$ManifestPath)
     if (-not (Test-Path -LiteralPath $ManifestPath)) {
         throw "The candidate checkout has no GDK manifest at '$ManifestPath'."
     }
     $json = (Get-Content -LiteralPath $ManifestPath -Raw) | ConvertFrom-Json
-    $default = $null
-    if ($json.PSObject.Properties['default']) { $default = [string]$json.default }
-    $supported = @()
-    if ($json.PSObject.Properties['supported']) { $supported = @($json.supported) }
-    return [pscustomobject]@{ Default = $default; Supported = $supported }
-}
-
-function Set-MsGdkOverride {
-    <#
-    .SYNOPSIS
-        Pin ms-gdk in the candidate checkout's vcpkg manifest.
-    .DESCRIPTION
-        Mirrors .github/actions/build-addons/action.yml, which injects the same
-        top-level 'overrides' entry before configuring. Editing the candidate's
-        manifest is a deliberate, recorded deviation from its source: without it
-        the build resolves whatever the registry baseline offers, so a requested
-        edition could not be validated at all.
-    #>
-    param(
-        [Parameter(Mandatory = $true)][string]$CheckoutRoot,
-        [Parameter(Mandatory = $true)][string]$Version
-    )
-    $manifestPath = Join-Path $CheckoutRoot 'vcpkg.json'
-    $json = (Get-Content -LiteralPath $manifestPath -Raw) | ConvertFrom-Json
-
-    $override = New-MsGdkOverride -Version $Version
-    $existing = @()
-    if ($json.PSObject.Properties['overrides']) {
-        $existing = @($json.overrides | Where-Object { $_ -and ([string]$_.name) -ne 'ms-gdk' })
-    }
-    $json | Add-Member -NotePropertyName 'overrides' -NotePropertyValue (@($override) + $existing) -Force
-
-    ($json | ConvertTo-Json -Depth 32) | Set-Content -LiteralPath $manifestPath -Encoding utf8
-    return $manifestPath
+    return Assert-GdkManifestRecord -Manifest $json
 }
 
 function Get-SdkIdentity {
@@ -371,7 +325,10 @@ function Get-SdkIdentity {
     .SYNOPSIS
         Prove which GDK the candidate build compiled against.
     #>
-    param([Parameter(Mandatory = $true)][string]$CheckoutRoot)
+    param(
+        [Parameter(Mandatory = $true)][string]$CheckoutRoot,
+        [Parameter(Mandatory = $true)]$Expected
+    )
 
     $headerPath = Join-Path $CheckoutRoot 'build\vcpkg_installed\x64-windows\include\grdk.h'
     $spdxPath   = Join-Path $CheckoutRoot 'build\vcpkg_installed\x64-windows\share\ms-gdk\vcpkg.spdx.json'
@@ -386,13 +343,13 @@ function Get-SdkIdentity {
     }
 
     if (-not $edition) {
-        throw "Could not read _GRDK_EDITION from '$headerPath'. Without it there is no evidence of which GDK was used, and the 999999 fallback in gdk_edition.h must never be reported as proof."
+        throw "Could not read _GRDK_EDITION from '$headerPath'. Without it there is no evidence of which GDK family was used."
     }
     if (-not $package) {
         throw "Could not read the restored ms-gdk version from '$spdxPath'."
     }
 
-    return [pscustomobject]@{ Edition = $edition; Package = $package }
+    return Assert-GdkSdkIdentity -Edition $edition -Package $package -Expected $Expected
 }
 
 # --- Main ----------------------------------------------------------------------
@@ -465,11 +422,7 @@ try {
         } else {
             Write-Host '  Engines         : read from the candidate checkout .github/godot-versions.json'
         }
-        if ($GdkVersion) {
-            Write-Host "  GDK             : pinned by request to ms-gdk $GdkVersion (validated against the candidate manifest; an overrides entry is written into the checkout's vcpkg.json)"
-        } else {
-            Write-Host '  GDK             : whatever the candidate vcpkg.json and registry baseline resolve; the report names the actual SDK'
-        }
+        Write-Host '  GDK             : fixed by the candidate branch manifest and vcpkg.json'
         Write-Host ''
         Write-Host '  Also performed: Debug build, SDK identity read from the built vcpkg tree,'
         Write-Host '  sandbox switch and restore, and a Release build after the live matrix.'
@@ -558,17 +511,9 @@ try {
     }
 
     # --- Debug build -------------------------------------------------------
-    # Resolve the GDK before the build too, for the same reason: a mistyped
-    # -GdkVersion must fail in seconds.
     $gdkManifestPath = Join-Path $checkoutDir '.github\gdk-versions.json'
     $gdkManifest = Read-GdkManifest -ManifestPath $gdkManifestPath
-    $gdk = Select-GdkVersion -Supported $gdkManifest.Supported -Default $gdkManifest.Default -Requested $GdkVersion
-    if ($gdk.Pinned) {
-        $pinnedManifest = Set-MsGdkOverride -CheckoutRoot $checkoutDir -Version $gdk.Version
-        Write-Warning "Pinned ms-gdk to $($gdk.Version) by writing an overrides entry into '$pinnedManifest'. The checkout no longer matches the pull request's vcpkg manifest exactly."
-    } else {
-        Write-Note "GDK (candidate default): $($gdk.Version)"
-    }
+    Write-Note "GDK branch record: $($gdkManifest.Family), ms-gdk $($gdkManifest.Version), edition $($gdkManifest.Edition)"
 
     $debugStatus = 'error'
     $debugFailure = $null
@@ -600,23 +545,9 @@ try {
         $debugStatus = 'pass'
 
         $executionStage = 'SDK identity'
-        $sdk = Get-SdkIdentity -CheckoutRoot $checkoutDir
+        $sdk = Get-SdkIdentity -CheckoutRoot $checkoutDir -Expected $gdkManifest
         Write-Note "Resolved GDK edition : $($sdk.Edition)"
         Write-Note "Restored ms-gdk      : $($sdk.Package)"
-
-        # A pinned run asked for one exact SDK. If vcpkg resolved a different one
-        # the override did not take, and every result below would be attributed
-        # to an SDK that was never built. Only a pin can make this a hard error:
-        # an unpinned run reports whatever the registry baseline resolved.
-        if ($gdk.Pinned -and $sdk.Package -ine $gdk.Version) {
-            throw "Requested ms-gdk $($gdk.Version) but the build restored $($sdk.Package). Refusing to report results against an SDK that was not the one requested."
-        }
-        # Whenever the build restored the package the candidate's support list
-        # describes - pinned or not - its declared edition becomes a checkable
-        # claim, and a wrong mapping would silently mislabel every result below.
-        if ($gdk.Edition -and $sdk.Package -ieq $gdk.Version -and $sdk.Edition -ine $gdk.Edition) {
-            throw "The candidate maps ms-gdk $($gdk.Version) to edition $($gdk.Edition), but that package resolved edition $($sdk.Edition)."
-        }
 
         # --- Engines -----------------------------------------------------------
         Write-Phase 'Preparing Godot engines'
@@ -870,9 +801,9 @@ If the run was interrupted, restore it manually from an elevated shell:
         finished_at           = $finishedAt.ToString('o')
         gdk_edition           = $sdk.Edition
         ms_gdk_version        = $sdk.Package
-        gdk_pinned            = [bool]$gdk.Pinned
-        gdk_requested         = $GdkVersion
-        gdk_declared_default  = $gdkManifest.Default
+        gdk_family            = $gdkManifest.Family
+        gdk_expected_edition  = $gdkManifest.Edition
+        gdk_expected_version  = $gdkManifest.Version
         playfab_title_id      = $script:PlayFabTitleId
         sandbox_id            = $script:SandboxId
         sandbox_restored_to   = $originalSandbox
