@@ -1,7 +1,7 @@
 {
   "_comment": "The GDK family and update supported by this branch. Keep version, edition, and release aligned with the ms-gdk override in vcpkg.json.",
   "family": "2604",
-  "version": "2604.4.7897",
-  "edition": "260404",
-  "release": "April 2026 Update 4"
+  "version": "2604.5.7903",
+  "edition": "260405",
+  "release": "April 2026 Update 5"
 }
