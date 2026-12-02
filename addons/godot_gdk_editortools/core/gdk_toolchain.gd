@@ -108,8 +108,10 @@ func launch_detached(exe_path: String, args: PackedStringArray) -> int:
 ## Detects the newest installed edition in this branch's GDK family, then
 ## resolves the tool bin directory from GDK_BIN or the default path.
 func _detect_gdk() -> void:
-	var installed_editions := DirAccess.get_directories_at(_GDK_ROOT)
-	_gdk_version = _select_latest_family_edition(PackedStringArray(installed_editions), _GDK_FAMILY)
+	_gdk_version = ""
+	if DirAccess.dir_exists_absolute(_GDK_ROOT):
+		var installed_editions := DirAccess.get_directories_at(_GDK_ROOT)
+		_gdk_version = _select_latest_family_edition(PackedStringArray(installed_editions), _GDK_FAMILY)
 
 	# 1. Check GDK_BIN env var (user override)
 	var env_bin: String = OS.get_environment("GDK_BIN")
