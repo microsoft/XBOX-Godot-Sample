@@ -14,6 +14,8 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 - `release/2510` supports only the October 2025 GDK family (`2510.2.6247`).
   Use `main` for the newest GDK family.
+- Builds use `ms-gdk` `2510.2.6247` port revision 1, which exports
+  `Xbox::PlayFabGameSave`. The CMake backfill for that target is removed.
 - Removed the multi-GDK CMake options, edition gates, and the April 2026
   `XGameActivation` backend. File activation does not fire on this branch.
   April 2026 PlayFab Lobby fields fail with `unsupported_on_gdk_edition`.

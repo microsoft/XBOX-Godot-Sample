@@ -7,7 +7,8 @@
     "overrides": [
         {
             "name": "ms-gdk",
-            "version": "2510.2.6247"
+            "version": "2510.2.6247",
+            "port-version": 1
         },
         {
             "name": "cpprestsdk",
