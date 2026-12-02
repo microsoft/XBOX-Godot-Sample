@@ -31,6 +31,30 @@ single aggregate check **`PR gates`**.
 `workflow_dispatch` of `pr-gates.yml` and the nightly always run the **full**
 set; only `pull_request` and `push` are scoped.
 
+## Manual ADO agent bootstrap
+
+[`azure-pipelines-bootstrap.yml`](../../azure-pipelines-bootstrap.yml) is a
+manual-only Azure DevOps pipeline for `XBOXSIG / XBOX-Breadth-Hub`. It uses
+the `sig-1es-ado-build` 1ES hosted pool and the project's
+`SIG-Github_connection` service connection to check out
+`microsoft/XBOX-Godot-Sample`, including its pinned submodules.
+
+The pipeline verifies the Windows agent and source checkout, then reports
+which build tools are on PATH. Missing tools produce explicit warnings.
+It does not build, run live tests, sign, publish artifacts, or release binaries.
+A successful bootstrap is not evidence that the image can build the addons
+or that the pipeline meets official-build requirements.
+
+The pipeline definition selects this YAML from its configured GitHub branch.
+Run it from Azure DevOps with **Run pipeline**. Authorize the GitHub service
+connection and agent queue for this pipeline only; do not grant access to all
+pipelines. Both GitHub push and PR triggers are disabled. Existing GitHub
+Actions gates remain unchanged.
+
+Official builds still require organization onboarding for 1ES Pipeline
+Templates and an image with the required 1ES PT prerequisites. The bootstrap
+does not replace those controls.
+
 ## Scoped gate selection
 
 The `scope` job runs [`tools/ci/pr_gate_scope.cjs`](../../tools/ci/pr_gate_scope.cjs)
@@ -54,6 +78,7 @@ the push range (`before..after`). It writes one job output per gate and a
 | `.github/gdk-versions.json`, `cmake/GDKDependencies.cmake` | GDK + PlayFab |
 | `pr-gates.yml`, `tools/ci/pr_gate_*`, root `CMakeLists.txt`/presets, `godot-cpp`, `vcpkg*.json`, `.gitmodules` | **full** set |
 | `docs/**`, `spec/**`, `*.md`, `.github/instructions/**`, other workflows | nothing beyond `scope` + `ci-lint` |
+| `azure-pipelines-bootstrap.yml` | nothing beyond `scope` + `ci-lint`; the agent check runs manually in ADO |
 | **Any path without a rule** | **full** set, with a warning listing the path |
 
 Notes:

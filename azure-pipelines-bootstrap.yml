@@ -1,0 +1,56 @@
+name: bootstrap-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+pool:
+  name: sig-1es-ado-build
+
+jobs:
+- job: VerifyAgent
+  displayName: Verify the 1ES agent and GitHub checkout
+  condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+  timeoutInMinutes: 15
+  cancelTimeoutInMinutes: 2
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 1
+    submodules: recursive
+    persistCredentials: false
+
+  - task: PowerShell@2
+    displayName: Verify checkout and report available tools
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        if ($env:AGENT_OS -ne 'Windows_NT') {
+            throw "Expected a Windows agent; got '$env:AGENT_OS'."
+        }
+        Write-Host "Agent: $env:AGENT_NAME"
+        Write-Host "Repository: $env:BUILD_REPOSITORY_NAME"
+        Write-Host "Commit: $env:BUILD_SOURCEVERSION"
+        Write-Host "PowerShell: $($PSVersionTable.PSVersion)"
+        foreach ($file in 'CMakeLists.txt', 'CMakePresets.json', 'vcpkg.json') {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+                throw "Checkout is missing $file."
+            }
+        }
+        $submodules = @(git submodule status --recursive)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read submodule status.' }
+        $submodules | ForEach-Object { Write-Host $_ }
+        if ($submodules | Where-Object { $_ -match '^[-+U]' }) {
+            throw 'Submodules are not checked out at their recorded commits.'
+        }
+        foreach ($name in 'git', 'cmake', 'pwsh', 'vcpkg') {
+            $tool = Get-Command $name -CommandType Application -ErrorAction SilentlyContinue |
+                Select-Object -First 1
+            if ($tool) {
+                Write-Host "${name}: $($tool.Source)"
+            } else {
+                Write-Host "##vso[task.logissue type=warning]$name is not on PATH; check the image before enabling native builds."
+            }
+        }
+        Write-Host 'Bootstrap only: no native build, live tests, signing, artifact publication, or release.'

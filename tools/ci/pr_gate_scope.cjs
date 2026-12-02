@@ -524,6 +524,12 @@ const RULES = [
     test: eq('.github/workflows/playfab-live-nightly.yml'),
     apply: () => {},
   },
+  {
+    name: 'manual ADO agent bootstrap',
+    kind: 'specific',
+    test: eq('azure-pipelines-bootstrap.yml'),
+    apply: () => {},
+  },
 
   // ── Exemptions: lightweight checks only ───────────────────────────────────
   {

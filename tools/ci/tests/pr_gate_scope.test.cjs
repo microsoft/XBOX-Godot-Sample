@@ -42,6 +42,16 @@ test('empty change list is a valid empty selection', () => {
   scope.validateResult(r);
 });
 
+test('manual ADO agent bootstrap selects only lightweight checks', () => {
+  const r = classify('azure-pipelines-bootstrap.yml');
+  assert.equal(r.full, false);
+  assertNoNative(r);
+  assert.equal(r.editortools, false);
+  assert.equal(r.csharp, false);
+  assert.equal(r.parse.enabled, false);
+  assert.deepEqual(r.fallback, []);
+});
+
 test('PlayFab change selects only PlayFab', () => {
   const r = classify('addons/godot_playfab/src/playfab_users.cpp', 'tests/godot/playfab/tests/test_users.gd');
   assert.deepEqual(r.components, ['playfab']);
