@@ -525,9 +525,9 @@ const RULES = [
     apply: () => {},
   },
   {
-    name: 'manual ADO agent bootstrap',
+    name: 'manual ADO pipelines',
     kind: 'specific',
-    test: eq('azure-pipelines-bootstrap.yml'),
+    test: (p) => p === 'azure-pipelines-bootstrap.yml' || p === 'azure-pipelines-build.yml',
     apply: () => {},
   },
 

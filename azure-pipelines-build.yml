@@ -1,0 +1,163 @@
+name: native-$(Date:yyyyMMdd)$(Rev:.r)
+
+trigger: none
+pr: none
+
+pool:
+  name: sig-1es-ado-build
+
+variables:
+  CMAKE_BUILD_PARALLEL_LEVEL: '2'
+  VCPKG_MAX_CONCURRENCY: '2'
+  VCPKG_DISABLE_METRICS: '1'
+
+jobs:
+- job: BuildAddons
+  displayName: Build Windows x64 addons
+  condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
+  timeoutInMinutes: 120
+  cancelTimeoutInMinutes: 2
+  steps:
+  - checkout: self
+    clean: true
+    fetchDepth: 1
+    submodules: recursive
+    persistCredentials: false
+
+  - task: PowerShell@2
+    displayName: Check native build image prerequisites
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        if ($env:AGENT_OS -ne 'Windows_NT') {
+            throw "Expected a Windows agent; got '$env:AGENT_OS'."
+        }
+        Write-Host "Agent: $env:AGENT_NAME"
+        Write-Host "Commit: $env:BUILD_SOURCEVERSION"
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw 'Image prerequisite missing: Visual Studio 2022 with Desktop development with C++ and a Windows SDK.'
+        }
+        $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($LASTEXITCODE -ne 0) { throw "vswhere failed with exit code $LASTEXITCODE." }
+        if (-not $vs) {
+            & $vswhere -all -products '*' -format json
+            throw 'Image prerequisite missing: Visual Studio 2022 C++ tools. The repository presets require the VS 2022 generator.'
+        }
+        Write-Host "Visual Studio 2022: $vs"
+        $sdkKey = 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots'
+        if (-not (Test-Path -LiteralPath $sdkKey)) {
+            throw 'Image prerequisite missing: Windows SDK.'
+        }
+        $sdk = Get-ItemPropertyValue -LiteralPath $sdkKey -Name KitsRoot10
+        if (-not (Test-Path -Path (Join-Path $sdk 'Include\*\um\Windows.h'))) {
+            throw 'Image prerequisite missing: Windows SDK headers.'
+        }
+        Write-Host "Windows SDK: $sdk"
+        $cmakeVersion = @(& cmake --version)
+        if ($LASTEXITCODE -ne 0) { throw 'CMake is not available on the image.' }
+        Write-Host ($cmakeVersion -join "`n")
+        if ($cmakeVersion[0] -notmatch '^cmake version (\d+\.\d+\.\d+)') {
+            throw 'Could not determine the CMake version.'
+        }
+        if ([version]$Matches[1] -lt [version]'3.29.0') {
+            throw 'Image prerequisite missing: CMake 3.29 or newer.'
+        }
+        & python -c "import sys; assert sys.version_info.major == 3, 'Python 3 is required'; print(sys.version)"
+        if ($LASTEXITCODE -ne 0) { throw 'Image prerequisite missing: Python 3 on PATH for godot-cpp bindings.' }
+        $submodules = @(git submodule status --recursive)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read submodule status.' }
+        $submodules | ForEach-Object { Write-Host $_ }
+        if ($submodules | Where-Object { $_ -match '^[-+U]' }) {
+            throw 'Submodules are not checked out at their recorded commits.'
+        }
+
+  - task: PowerShell@2
+    displayName: Bootstrap vcpkg at the registry baseline
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $registry = (Get-Content -LiteralPath 'vcpkg-configuration.json' -Raw |
+            ConvertFrom-Json).'default-registry'
+        if ($registry.kind -ne 'git' -or
+            $registry.repository -ne 'https://github.com/microsoft/vcpkg' -or
+            $registry.baseline -notmatch '^[0-9a-f]{40}$') {
+            throw 'Expected a pinned microsoft/vcpkg git registry in vcpkg-configuration.json.'
+        }
+        $root = Join-Path $env:AGENT_TEMPDIRECTORY 'xbox-godot-vcpkg'
+        if (Test-Path -LiteralPath $root) {
+            throw "Expected a fresh vcpkg destination: $root"
+        }
+        & git clone --filter=blob:none --no-checkout $registry.repository $root
+        if ($LASTEXITCODE -ne 0) { throw "vcpkg clone failed with exit code $LASTEXITCODE." }
+        & git -C $root checkout --detach $registry.baseline
+        if ($LASTEXITCODE -ne 0) { throw "vcpkg checkout failed with exit code $LASTEXITCODE." }
+        & "$root\bootstrap-vcpkg.bat" -disableMetrics
+        if ($LASTEXITCODE -ne 0) { throw "vcpkg bootstrap failed with exit code $LASTEXITCODE." }
+        & "$root\vcpkg.exe" version
+        if ($LASTEXITCODE -ne 0) { throw 'The bootstrapped vcpkg executable did not run.' }
+        Write-Host "##vso[task.setvariable variable=VCPKG_ROOT]$root"
+        Write-Host "vcpkg baseline: $($registry.baseline)"
+
+  - task: PowerShell@2
+    displayName: Build all addons (Debug)
+    inputs:
+      targetType: filePath
+      filePath: tools\build_addons.ps1
+      arguments: -Configuration Debug
+      pwsh: true
+
+  - task: PowerShell@2
+    displayName: Run C++ unit tests
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $exe = '.\build\bin\Debug\gdk_unit_tests.exe'
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+            throw "C++ unit test executable not found: $exe"
+        }
+        & $exe
+        if ($LASTEXITCODE -ne 0) { throw "C++ unit tests failed with exit code $LASTEXITCODE." }
+
+  - task: PowerShell@2
+    displayName: Build all addons (Release)
+    inputs:
+      targetType: filePath
+      filePath: tools\build_addons.ps1
+      arguments: -Configuration Release
+      pwsh: true
+
+  - task: PowerShell@2
+    displayName: Verify and stage unsigned build outputs
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        foreach ($addon in 'godot_gdk', 'godot_playfab', 'godot_gameinput') {
+            $source = Join-Path 'addons' "$addon\bin"
+            foreach ($configuration in 'debug', 'release') {
+                $dll = Join-Path $source "$addon.windows.$configuration.x86_64.dll"
+                if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) {
+                    throw "Build output missing: $dll"
+                }
+            }
+            $destination = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY "addons\$addon\bin"
+            New-Item -ItemType Directory -Path $destination -Force | Out-Null
+            Copy-Item -Path "$source\*.dll" -Destination $destination
+        }
+        Write-Host 'Unsigned native build outputs only; not a complete addon package or an official release.'
+        Write-Host 'Godot suites and live-service tests were not run.'
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish unsigned native build outputs
+    inputs:
+      targetPath: $(Build.ArtifactStagingDirectory)
+      artifact: windows-x64-unsigned

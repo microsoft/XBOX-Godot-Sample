@@ -56,6 +56,45 @@ Official builds still require organization onboarding for 1ES Pipeline
 Templates and an image with the required 1ES PT prerequisites. The bootstrap
 does not replace those controls.
 
+## Manual ADO native builds
+
+[`azure-pipelines-build.yml`](../../azure-pipelines-build.yml) is the
+manual-only native build pipeline for the same project, GitHub connection,
+and `sig-1es-ado-build` pool. Create a separate pipeline named
+`xbox-godot-sample-1es-build` from that YAML, and authorize only that pipeline
+for the queue and service connection. Select the GitHub branch containing
+the YAML when creating or running the definition. It does not change the
+bootstrap pipeline or enable push and PR triggers.
+
+The image must provide **Visual Studio 2022 with the C++ Desktop workload
+and a Windows SDK**, **CMake 3.29+**, **Python 3 on PATH**, Git, and PowerShell 7.
+The checked-in presets use the VS 2022 generator; an image with only VS 2026
+does not satisfy that requirement. The first step checks these prerequisites
+and reports the missing tools before restoring dependencies. If it fails,
+use a compatible 1ES image or build a custom image with those prerequisites.
+Installing the full Microsoft GDK on the image is not required for compilation.
+
+The pipeline clones public `microsoft/vcpkg` into agent temporary storage at
+the baseline recorded in `vcpkg-configuration.json`, then bootstraps it with
+metrics disabled. It does not depend on vcpkg being preinstalled or on PATH.
+The repository manifest selects the Microsoft GDK, PlayFab, and GameInput
+dependencies. The agent therefore needs HTTPS access to GitHub and the public
+dependency download endpoints. Do not disable TLS validation to resolve a
+download error.
+
+The build calls `tools\build_addons.ps1 -Configuration Debug`, runs
+`build\bin\Debug\gdk_unit_tests.exe`, then calls the build helper with
+`-Configuration Release`. Debug and Release use separate CMake configure
+trees. Both CMake and vcpkg use at most two parallel build processes for the
+current two-vCPU pool.
+
+On success, the `windows-x64-unsigned` pipeline artifact contains the verified
+Debug and Release DLLs for all three native addons, plus the runtime DLLs
+copied into their `bin` folders by CMake. This is raw, unsigned build output,
+not a complete addon package or an official release. Godot host suites,
+live-service tests, signing, release publication, and 1ES Pipeline Templates
+onboarding remain outside this pipeline's scope.
+
 ## Scoped gate selection
 
 The `scope` job runs [`tools/ci/pr_gate_scope.cjs`](../../tools/ci/pr_gate_scope.cjs)
@@ -79,7 +118,7 @@ the push range (`before..after`). It writes one job output per gate and a
 | `.github/gdk-versions.json`, `cmake/GDKDependencies.cmake` | GDK + PlayFab |
 | `pr-gates.yml`, `tools/ci/pr_gate_*`, root `CMakeLists.txt`/presets, `godot-cpp`, `vcpkg*.json`, `.gitmodules` | **full** set |
 | `docs/**`, `spec/**`, `*.md`, `.github/instructions/**`, other workflows | nothing beyond `scope` + `ci-lint` |
-| `azure-pipelines-bootstrap.yml` | nothing beyond `scope` + `ci-lint`; the agent check runs manually in ADO |
+| `azure-pipelines-bootstrap.yml`, `azure-pipelines-build.yml` | nothing beyond `scope` + `ci-lint`; agent checks and native builds run manually in ADO |
 | **Any path without a rule** | **full** set, with a warning listing the path |
 
 Notes:

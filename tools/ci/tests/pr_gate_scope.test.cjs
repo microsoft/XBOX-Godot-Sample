@@ -42,15 +42,17 @@ test('empty change list is a valid empty selection', () => {
   scope.validateResult(r);
 });
 
-test('manual ADO agent bootstrap selects only lightweight checks', () => {
-  const r = classify('azure-pipelines-bootstrap.yml');
-  assert.equal(r.full, false);
-  assertNoNative(r);
-  assert.equal(r.editortools, false);
-  assert.equal(r.csharp, false);
-  assert.equal(r.parse.enabled, false);
-  assert.deepEqual(r.fallback, []);
-});
+for (const pipeline of ['azure-pipelines-bootstrap.yml', 'azure-pipelines-build.yml']) {
+  test(`manual ADO pipeline ${pipeline} selects only lightweight checks`, () => {
+    const r = classify(pipeline);
+    assert.equal(r.full, false);
+    assertNoNative(r);
+    assert.equal(r.editortools, false);
+    assert.equal(r.csharp, false);
+    assert.equal(r.parse.enabled, false);
+    assert.deepEqual(r.fallback, []);
+  });
+}
 
 test('PlayFab change selects only PlayFab', () => {
   const r = classify('addons/godot_playfab/src/playfab_users.cpp', 'tests/godot/playfab/tests/test_users.gd');
