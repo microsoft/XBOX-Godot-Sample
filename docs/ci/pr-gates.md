@@ -39,7 +39,8 @@ the `sig-1es-ado-build` 1ES hosted pool and the project's
 `SIG-Github_connection` service connection to check out
 `microsoft/XBOX-Godot-Sample`, including its pinned submodules.
 
-The pipeline verifies the Windows agent and source checkout, then reports
+The pipeline first checks GitHub DNS and HTTPS with normal certificate
+validation, then verifies the Windows agent and source checkout and reports
 which build tools are on PATH. Missing tools produce explicit warnings.
 It does not build, run live tests, sign, publish artifacts, or release binaries.
 A successful bootstrap is not evidence that the image can build the addons

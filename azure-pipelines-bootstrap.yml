@@ -13,6 +13,21 @@ jobs:
   timeoutInMinutes: 15
   cancelTimeoutInMinutes: 2
   steps:
+  - task: PowerShell@2
+    displayName: Verify GitHub HTTPS access before checkout
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        Write-Host 'Checking GitHub DNS and HTTPS with normal certificate validation.'
+        Resolve-DnsName github.com -Type A -DnsOnly |
+            Where-Object IPAddress |
+            ForEach-Object { Write-Host "github.com: $($_.IPAddress)" }
+        $response = Invoke-WebRequest -Uri 'https://github.com/microsoft/XBOX-Godot-Sample' `
+            -Method Head -TimeoutSec 30
+        Write-Host "GitHub HTTPS status: $($response.StatusCode)"
+
   - checkout: self
     clean: true
     fetchDepth: 1
