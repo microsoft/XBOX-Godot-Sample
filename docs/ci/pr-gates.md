@@ -120,6 +120,10 @@ An unavailable image-version field is left empty, not inferred from the image
 name. This evidence is not a signed attestation or proof of approved origin.
 Inspect the injected security-task logs separately: a successful task can
 skip a scan under its cadence policy or omit rejected component registrations.
+The job allows up to 240 minutes for builds with security tracing. In the first
+traced run, Debug alone took about 74 minutes; the former 120-minute job limit
+canceled Release before component detection and C++ database finalization.
+This limit does not change the pool size, scan cadence, or query policy.
 
 After both builds, the pipeline stages the original `Microsoft.GDK.Core`,
 `Microsoft.GDK.Windows`, and `Microsoft.GameInput` NuGet specifications from

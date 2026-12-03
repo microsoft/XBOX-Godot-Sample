@@ -15,7 +15,7 @@ jobs:
 - job: BuildAddons
   displayName: Build Windows x64 addons
   condition: and(succeeded(), eq(variables['Build.Reason'], 'Manual'))
-  timeoutInMinutes: 120
+  timeoutInMinutes: 240
   cancelTimeoutInMinutes: 2
   steps:
   - checkout: self
