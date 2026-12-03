@@ -16,7 +16,7 @@ main:  2510 ─ 251001 ─ 251002 ─┬─ 2604 ─ 260401 ─ 260402 ─┬─
 - When a new GDK family ships, cut `release/<old YYMM>` from `main` at the last
   commit before the bump. Then bump `main` to the new family.
 - Each branch accepts every update of its family. vcpkg and CI pin the latest
-  update (for example `2604.4.7897` → edition `260404`). An installed GDK must
+  update (for example `2604.5.7903` → edition `260405`). An installed GDK must
   be in the branch family; the build uses the newest installed update.
 - A fix lands on `main` first. Then it is cherry-picked to each live release
   branch. Backport bug fixes, and features that the older GDK supports.
@@ -32,7 +32,7 @@ main:  2510 ─ 251001 ─ 251002 ─┬─ 2604 ─ 260401 ─ 260402 ─┬─
 - Tag: `v<version>`. Existing `v0.x` tags stay as they are. All new releases use
   the new schema.
 - Breaking changes are called out in `CHANGELOG.md` only.
-- First versions: `main` → `2604.4.0`, `release/2510` → `2510.2.0`.
+- First versions: `main` → `2604.5.0`, `release/2510` → `2510.2.0`.
 
 ### Branch manifest
 
@@ -86,8 +86,8 @@ allowlist, no edition matrix, no 2510 fallbacks.
 #### 2a. One GDK record per branch
 
 - `.github/gdk-versions.json` → one record, no `default` / `supported` list:
-  `{ "family": "2604", "version": "2604.4.7897", "edition": "260404",
-  "release": "April 2026 Update 4" }`.
+  `{ "family": "2604", "version": "2604.5.7903", "edition": "260405",
+  "release": "April 2026 Update 5" }`.
 - `vcpkg.json` override and `vcpkg-configuration.json` baseline stay on that
   version.
 
@@ -173,7 +173,7 @@ allowlist, no edition matrix, no 2510 fallbacks.
 | `docs/troubleshooting.md` | Add a "GDK family mismatch" entry for the new CMake and `static_assert` messages. |
 | `docs/gdk/build-and-loading.md` | `installed-gdk`: family match, newest installed update. |
 | `docs/gdk/plugin.md`, `native-runtime.md`, `async-system.md`, `api-reference.md` | Remove the October 2025 `XGameProtocol` / `XGameInvite` wording. |
-| `docs/gdk/migration-v0.3.md` | Historical. Add one note that GDK selection changed in `2604.4.0`. |
+| `docs/gdk/migration-v0.3.md` | Historical. Add one note that GDK selection changed in `2604.5.0`. |
 | `docs/ci/pr-gates.md` | Remove "GDK edition matrix" and "built once per GDK edition"; one GDK per branch. |
 | `docs/ci/pr-local-validation.md`, `.github/skills/pr-local-validation/SKILL.md` | Remove `-GdkVersion`. |
 | `docs/ci/gdk-release-watch.md` | Remove the allowlist and floor sections. |
@@ -185,8 +185,8 @@ allowlist, no edition matrix, no 2510 fallbacks.
 | `.github/instructions/godot-gdk.instructions.md` | Remove the `gdk_edition.h` naming exception. Add "one GDK family per branch; no `_GRDK_EDITION` gates". |
 | `.github/copilot-instructions.md` | Add the branch model, the backport rule, and "rebase onto the PR base branch". |
 | `.github/ISSUE_TEMPLATE/bug_report.yml` | Add "Addon version / branch"; keep the GDK edition field. |
-| `CHANGELOG.md` | `[2604.4.0]` BREAKING: October 2025 GDK removed from `main` (use `release/2510`); `unsupported_on_gdk_edition` removed; `GDK_VERSION` / `GDK_SUPPORTED_VERSIONS` / `GDK_ALLOW_UNAPPROVED` removed; new version scheme; `v0.x` tags stay. |
-| `addons/*/plugin.cfg` | `version="2604.4.0"`. |
+| `CHANGELOG.md` | `[2604.5.0]` BREAKING: October 2025 GDK removed from `main` (use `release/2510`); `unsupported_on_gdk_edition` removed; `GDK_VERSION` / `GDK_SUPPORTED_VERSIONS` / `GDK_ALLOW_UNAPPROVED` removed; new version scheme; `v0.x` tags stay. |
+| `addons/*/plugin.cfg` | `version="2604.5.0"`. |
 
 #### 2h. Exit check
 
@@ -264,6 +264,9 @@ allowlist, no edition matrix, no 2510 fallbacks.
   record and no longer use the multi-edition allowlist. Per-release-branch
   targeting and fan-out remain pending.
 - Phases 5 and 6: not started.
-- Deferred: vcpkg has `ms-gdk` 2604.5 and 2610.0 (October 2026). `main` stays
-  on `2604.4.7897` until the branch model is stable; the 2610 move and the
+- `main` moved to April 2026 Update 5 (`2604.5.7903`); the vcpkg baseline moved
+  to the commit that added it. `release/2510` moved to `2510.2.6247#1`, which
+  exports `Xbox::PlayFabGameSave`, so its CMake backfill was removed.
+- Deferred: vcpkg has `ms-gdk` 2610.0 (October 2026). `main` stays on the April
+  2026 family until the branch model is stable; the 2610 move and the
   `release/2604` cut come after that.
