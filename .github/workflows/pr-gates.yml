@@ -175,6 +175,10 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/build_addons.test.ps1
 
+      - name: NuGet component metadata unit tests
+        shell: pwsh
+        run: ./tools/ci/tests/stage_vcpkg_nuget_metadata.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'

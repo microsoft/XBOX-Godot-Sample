@@ -153,6 +153,16 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 
   - task: PowerShell@2
+    displayName: Stage original NuGet metadata for component detection
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        & .\tools\ci\stage_vcpkg_nuget_metadata.ps1 -VcpkgRoot $env:VCPKG_ROOT `
+            -InstalledDirectories 'build\vs2026\vcpkg_installed', 'build\vs2026-release\vcpkg_installed' `
+            -Destination 'build\component-detection-nuget'
+
+  - task: PowerShell@2
     displayName: Verify and stage unsigned build outputs
     inputs:
       targetType: inline
@@ -190,6 +200,10 @@ jobs:
         $ErrorActionPreference = 'Stop'
         $destination = Join-Path $env:AGENT_TEMPDIRECTORY 'native-build-evidence'
         New-Item -ItemType Directory -Path $destination -Force | Out-Null
+        $nugetMetadata = 'build\component-detection-nuget'
+        if (Test-Path -LiteralPath $nugetMetadata -PathType Container) {
+            Copy-Item -LiteralPath $nugetMetadata -Destination (Join-Path $destination 'nuget-metadata') -Recurse
+        }
         $submodules = @(git submodule status --recursive)
         if ($LASTEXITCODE -ne 0) { throw 'Could not collect submodule revisions.' }
         $cmakeVersion = @(& cmake --version)

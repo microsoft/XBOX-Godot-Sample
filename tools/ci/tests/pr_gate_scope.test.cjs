@@ -42,7 +42,12 @@ test('empty change list is a valid empty selection', () => {
   scope.validateResult(r);
 });
 
-for (const pipeline of ['azure-pipelines-bootstrap.yml', 'azure-pipelines-build.yml']) {
+for (const pipeline of [
+  'azure-pipelines-bootstrap.yml',
+  'azure-pipelines-build.yml',
+  'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+  'tools/ci/tests/stage_vcpkg_nuget_metadata.test.ps1',
+]) {
   test(`manual ADO pipeline ${pipeline} selects only lightweight checks`, () => {
     const r = classify(pipeline);
     assert.equal(r.full, false);

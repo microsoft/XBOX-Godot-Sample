@@ -529,7 +529,12 @@ const RULES = [
   {
     name: 'manual ADO pipelines',
     kind: 'specific',
-    test: (p) => p === 'azure-pipelines-bootstrap.yml' || p === 'azure-pipelines-build.yml',
+    test: eq(
+      'azure-pipelines-bootstrap.yml',
+      'azure-pipelines-build.yml',
+      'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+      'tools/ci/tests/stage_vcpkg_nuget_metadata.test.ps1',
+    ),
     apply: () => {},
   },
 

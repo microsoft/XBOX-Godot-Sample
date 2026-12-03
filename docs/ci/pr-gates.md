@@ -121,6 +121,22 @@ name. This evidence is not a signed attestation or proof of approved origin.
 Inspect the injected security-task logs separately: a successful task can
 skip a scan under its cadence policy or omit rejected component registrations.
 
+After both builds, the pipeline stages the original `Microsoft.GDK.Core`,
+`Microsoft.GDK.Windows`, and `Microsoft.GameInput` NuGet specifications from
+vcpkg's extracted source trees under `build\component-detection-nuget`.
+`tools\ci\stage_vcpkg_nuget_metadata.ps1` requires each specification's version
+to match the installed x64 package in both configurations. Missing metadata or
+different versions fail the step. The specifications are copied unchanged,
+with source paths and SHA256 hashes retained in `native-build-evidence`.
+
+This makes the actual NuGet identities available to the
+[NuGet detector](https://github.com/microsoft/component-detection/blob/main/docs/detectors/nuget.md).
+The vcpkg resource detector can emit versionless resource entries for these
+NuGet downloads, which the registration service rejects. No SBOM, component
+version, or detector policy is changed to hide those warnings. Confirm that
+the corresponding NuGet identities were accepted in the component scan;
+staging metadata alone is not proof of registration or vulnerability coverage.
+
 ## Scoped gate selection
 
 The `scope` job runs [`tools/ci/pr_gate_scope.cjs`](../../tools/ci/pr_gate_scope.cjs)
@@ -144,7 +160,7 @@ the push range (`before..after`). It writes one job output per gate and a
 | `.github/gdk-versions.json`, `cmake/GDKDependencies.cmake` | GDK + PlayFab |
 | `pr-gates.yml`, `tools/ci/pr_gate_*`, root `CMakeLists.txt`/presets, `godot-cpp`, `vcpkg*.json`, `.gitmodules` | **full** set |
 | `docs/**`, `spec/**`, `*.md`, `.github/instructions/**`, other workflows | nothing beyond `scope` + `ci-lint` |
-| `azure-pipelines-bootstrap.yml`, `azure-pipelines-build.yml` | nothing beyond `scope` + `ci-lint`; agent checks and native builds run manually in ADO |
+| `azure-pipelines-bootstrap.yml`, `azure-pipelines-build.yml`, NuGet metadata staging helper/tests | nothing beyond `scope` + `ci-lint`; agent checks and native builds run manually in ADO |
 | **Any path without a rule** | **full** set, with a warning listing the path |
 
 Notes:
