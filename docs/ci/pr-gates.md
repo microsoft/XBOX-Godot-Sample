@@ -91,7 +91,14 @@ runs `build\vs2026\bin\Debug\gdk_unit_tests.exe`, then calls the build helper
 with `-VisualStudioVersion 2026 -Configuration Release`. Debug and Release
 use separate CMake configure trees, `build\vs2026` and `build\vs2026-release`.
 Both CMake and vcpkg use at most two parallel build processes for the current
-two-vCPU pool.
+two-vCPU pool. Each configuration explicitly sets
+`GODOT_MSVC_COMPILER_WORKERS=2` before invoking the helper, replacing
+godot-cpp's single-worker default on this agent. MSBuild can run two projects
+at once, each with two compiler workers; this is not a two-process global cap.
+The same selected cached Python executable is passed to CMake's
+`Python3_EXECUTABLE` and the helper's `-PythonExecutable`, so binding generation
+does not independently select a different cached interpreter. The helper is
+not called with `-Clean` after configuration, which would discard these inputs.
 
 On success, the `windows-x64-unsigned` pipeline artifact contains the verified
 Debug and Release DLLs for all three native addons, plus the runtime DLLs

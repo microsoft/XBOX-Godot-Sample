@@ -115,10 +115,15 @@ jobs:
   - task: PowerShell@2
     displayName: Build all addons (Debug)
     inputs:
-      targetType: filePath
-      filePath: tools\build_addons.ps1
-      arguments: -VisualStudioVersion 2026 -Configuration Debug
+      targetType: inline
       pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $python = (Get-Command python -CommandType Application -ErrorAction Stop).Source
+        & cmake --preset default-vs2026 -DGODOT_MSVC_COMPILER_WORKERS=2 "-DPython3_EXECUTABLE:FILEPATH=$python"
+        if ($LASTEXITCODE -ne 0) { throw 'Debug configure failed.' }
+        & .\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Debug -PythonExecutable $python
+        if ($LASTEXITCODE -ne 0) { throw 'Debug build failed.' }
 
   - task: PowerShell@2
     displayName: Run C++ unit tests
@@ -137,10 +142,15 @@ jobs:
   - task: PowerShell@2
     displayName: Build all addons (Release)
     inputs:
-      targetType: filePath
-      filePath: tools\build_addons.ps1
-      arguments: -VisualStudioVersion 2026 -Configuration Release
+      targetType: inline
       pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $python = (Get-Command python -CommandType Application -ErrorAction Stop).Source
+        & cmake --preset default-vs2026-release -DGODOT_MSVC_COMPILER_WORKERS=2 "-DPython3_EXECUTABLE:FILEPATH=$python"
+        if ($LASTEXITCODE -ne 0) { throw 'Release configure failed.' }
+        & .\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Release -PythonExecutable $python
+        if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
 
   - task: PowerShell@2
     displayName: Verify and stage unsigned build outputs
