@@ -107,6 +107,20 @@ not a complete addon package or an official release. Godot host suites,
 live-service tests, signing, release publication, and 1ES Pipeline Templates
 onboarding remain outside this pipeline's scope.
 
+The separate `native-build-evidence` artifact records the source commit,
+submodule revisions, vcpkg checkout/tool versions, Visual Studio and CMake
+versions, selected CMake cache inputs for each configuration, and SHA256
+hashes of the dependency manifests, presets, and output DLLs. It also retains
+each configuration's installed vcpkg package status and SHA512 hashes of
+downloaded archives and installers still present in vcpkg's download directory;
+an empty list does not prove that no downloads occurred. Missing caches
+are recorded explicitly on failed builds. Only an allowlist of cache variables
+is retained; complete environment variables and CMake caches are not uploaded.
+An unavailable image-version field is left empty, not inferred from the image
+name. This evidence is not a signed attestation or proof of approved origin.
+Inspect the injected security-task logs separately: a successful task can
+skip a scan under its cadence policy or omit rejected component registrations.
+
 ## Scoped gate selection
 
 The `scope` job runs [`tools/ci/pr_gate_scope.cjs`](../../tools/ci/pr_gate_scope.cjs)

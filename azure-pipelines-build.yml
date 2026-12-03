@@ -179,3 +179,95 @@ jobs:
     inputs:
       targetPath: $(Build.ArtifactStagingDirectory)
       artifact: windows-x64-unsigned
+
+  - task: PowerShell@2
+    displayName: Retain native build input and output evidence
+    condition: succeededOrFailed()
+    inputs:
+      targetType: inline
+      pwsh: true
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $destination = Join-Path $env:AGENT_TEMPDIRECTORY 'native-build-evidence'
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
+        $submodules = @(git submodule status --recursive)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not collect submodule revisions.' }
+        $cmakeVersion = @(& cmake --version)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not collect the CMake version.' }
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        $visualStudio = & $vswhere -latest -products '*' -version '[18.0,19.0)' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json
+        if ($LASTEXITCODE -ne 0) { throw 'Could not collect the Visual Studio version.' }
+        $configurations = foreach ($directory in 'build\vs2026', 'build\vs2026-release') {
+            $cache = Join-Path $directory 'CMakeCache.txt'
+            $values = [ordered]@{}
+            if (Test-Path -LiteralPath $cache -PathType Leaf) {
+                foreach ($line in Get-Content -LiteralPath $cache) {
+                    if ($line -match '^((?:_?Python3_EXECUTABLE|CMAKE_CXX_COMPILER|CMAKE_GENERATOR(?:_INSTANCE|_PLATFORM|_TOOLSET)?|CMAKE_VS_PLATFORM_TOOLSET(?:_VERSION)?|CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION|GODOTCPP_TARGET|GODOT_MSVC_COMPILER_WORKERS|GODOT_PLAYFAB_TEST_HOOKS_ENABLED|BUILD_GODOT_(?:GDK|PLAYFAB|GAMEINPUT)|VCPKG_(?:TARGET_TRIPLET|MANIFEST_FEATURES|INSTALLED_DIR|MANIFEST_NO_DEFAULT_FEATURES))):[^=]+=(.*)$') {
+                        $values[$Matches[1]] = $Matches[2]
+                    }
+                }
+            }
+            $status = Join-Path $directory 'vcpkg_installed\vcpkg\status'
+            $packages = $null
+            if (Test-Path -LiteralPath $status -PathType Leaf) {
+                $packages = Get-Content -LiteralPath $status -Raw
+            }
+            [ordered]@{
+                directory = $directory; cachePresent = (Test-Path -LiteralPath $cache -PathType Leaf)
+                effectiveCache = $values; installedPackageStatus = $packages
+            }
+        }
+        $vcpkgRoot = Join-Path $env:AGENT_TEMPDIRECTORY 'xbox-godot-vcpkg'
+        $vcpkgRevision = $null
+        $vcpkgVersion = $null
+        if (Test-Path -LiteralPath (Join-Path $vcpkgRoot '.git')) {
+            $vcpkgRevision = & git -C $vcpkgRoot rev-parse HEAD
+            if ($LASTEXITCODE -ne 0) { throw 'Could not collect the vcpkg revision.' }
+            if (Test-Path -LiteralPath (Join-Path $vcpkgRoot 'vcpkg.exe') -PathType Leaf) {
+                $vcpkgVersion = @(& "$vcpkgRoot\vcpkg.exe" version)
+                if ($LASTEXITCODE -ne 0) { throw 'Could not collect the vcpkg tool version.' }
+            }
+        }
+        $files = @(
+            Get-Item -LiteralPath 'vcpkg.json', 'vcpkg-configuration.json', 'CMakePresets.json'
+            foreach ($addon in 'godot_gdk', 'godot_playfab', 'godot_gameinput') {
+                $bin = Join-Path 'addons' "$addon\bin"
+                if (Test-Path -LiteralPath $bin -PathType Container) {
+                    Get-ChildItem -LiteralPath $bin -Filter '*.dll' -File
+                }
+            }
+        )
+        $hashes = @($files | ForEach-Object {
+            [ordered]@{ path = [IO.Path]::GetRelativePath($env:BUILD_SOURCESDIRECTORY, $_.FullName); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+        })
+        $downloads = Join-Path $vcpkgRoot 'downloads'
+        $assetHashes = @(
+            if (Test-Path -LiteralPath $downloads -PathType Container) {
+                Get-ChildItem -LiteralPath $downloads -File |
+                    Where-Object Extension -In '.zip', '.nupkg', '.msi', '.exe', '.gz', '.xz' |
+                    ForEach-Object {
+                        [ordered]@{ file = $_.Name; sha512 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA512).Hash }
+                    }
+            }
+        )
+        $evidence = [ordered]@{
+            schemaVersion = 1; buildId = $env:BUILD_BUILDID; commit = $env:BUILD_SOURCEVERSION
+            agent = $env:AGENT_NAME; imageVersion = $env:IMAGEVERSION
+            cmake = $cmakeVersion; visualStudio = @($visualStudio | ConvertFrom-Json)
+            submodules = $submodules; configurations = @($configurations)
+            vcpkgRevision = $vcpkgRevision; vcpkgVersion = $vcpkgVersion
+            files = $hashes; downloadedAssets = $assetHashes
+            limitations = @('Diagnostic evidence, not signed provenance or proof of approved input origin.',
+                'Security task results remain in the run logs; task success does not prove a scan ran or all components registered.',
+                'No signing, release acceptance, Godot host suites, or live tests in this pipeline.')
+        }
+        $evidence | ConvertTo-Json -Depth 12 |
+            Set-Content -LiteralPath (Join-Path $destination 'native-build-evidence.json') -Encoding utf8
+
+  - task: PublishPipelineArtifact@1
+    displayName: Publish native build evidence
+    condition: succeededOrFailed()
+    inputs:
+      targetPath: $(Agent.TempDirectory)\native-build-evidence
+      artifact: native-build-evidence
