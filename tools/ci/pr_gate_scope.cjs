@@ -562,6 +562,7 @@ const RULES = [
     kind: 'exempt',
     test: eq(
       'tools/build_addons.ps1',
+      'tools/ci/tests/build_addons.test.ps1',
       'tools/package_addons.ps1',
       'tools/export_samples.ps1',
       'tools/clean_repo.ps1',

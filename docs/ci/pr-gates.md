@@ -66,10 +66,10 @@ for the queue and service connection. Select the GitHub branch containing
 the YAML when creating or running the definition. It does not change the
 bootstrap pipeline or enable push and PR triggers.
 
-The image must provide **Visual Studio 2022 with the C++ Desktop workload
-and a Windows SDK**, **CMake 3.29+**, **Python 3 on PATH**, Git, and PowerShell 7.
-The checked-in presets use the VS 2022 generator; an image with only VS 2026
-does not satisfy that requirement. The first step checks these prerequisites
+The image must provide **Visual Studio 2026 with the C++ Desktop workload
+and a Windows SDK**, **CMake 4.2+**, **Python 3 on PATH**, Git, and PowerShell 7.
+The pipeline selects the VS 2026 presets; local builds still default to VS 2022.
+The first step checks these prerequisites
 and reports the missing tools before restoring dependencies. If it fails,
 use a compatible 1ES image or build a custom image with those prerequisites.
 Installing the full Microsoft GDK on the image is not required for compilation.
@@ -82,11 +82,13 @@ dependencies. The agent therefore needs HTTPS access to GitHub and the public
 dependency download endpoints. Do not disable TLS validation to resolve a
 download error.
 
-The build calls `tools\build_addons.ps1 -Configuration Debug`, runs
-`build\bin\Debug\gdk_unit_tests.exe`, then calls the build helper with
-`-Configuration Release`. Debug and Release use separate CMake configure
-trees. Both CMake and vcpkg use at most two parallel build processes for the
-current two-vCPU pool.
+The build calls
+`tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Debug`,
+runs `build\vs2026\bin\Debug\gdk_unit_tests.exe`, then calls the build helper
+with `-VisualStudioVersion 2026 -Configuration Release`. Debug and Release
+use separate CMake configure trees, `build\vs2026` and `build\vs2026-release`.
+Both CMake and vcpkg use at most two parallel build processes for the current
+two-vCPU pool.
 
 On success, the `windows-x64-unsigned` pipeline artifact contains the verified
 Debug and Release DLLs for all three native addons, plus the runtime DLLs

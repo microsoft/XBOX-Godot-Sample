@@ -257,6 +257,16 @@ test('CI inputs fan out to their consumers', () => {
   }
 });
 
+test('build helper contracts select only the always-on CI lint', () => {
+  const r = classify('tools/ci/tests/build_addons.test.ps1');
+  assert.equal(r.full, false);
+  assertNoNative(r);
+  assert.equal(r.parse.enabled, false);
+  assert.equal(r.editortools, false);
+  assert.equal(r.csharp, false);
+  assert.deepEqual(r.fallback, []);
+});
+
 test('PR-local live validation tooling never runs in CI', () => {
   // These drive a self-hosted machine with a real GDK, Xbox sandbox, and
   // PlayFab title. The always-on ci-lint job parses them and runs their
