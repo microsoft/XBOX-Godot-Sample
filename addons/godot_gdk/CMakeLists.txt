@@ -60,6 +60,12 @@ godot_cpp_config_guard(godot_gdk)
 
 target_compile_definitions(godot_gdk PRIVATE _GAMING_DESKTOP)
 
+if(MSVC AND MSVC_VERSION GREATER_EQUAL 1950)
+    # C++/WinRT selects <experimental/coroutine> in C++17 mode. VS2026's STL
+    # rejects that header; C++20 selects the supported <coroutine> instead.
+    target_compile_features(godot_gdk PRIVATE cxx_std_20)
+endif()
+
 godot_addon_configure_target(
     TARGET godot_gdk
     ADDON_NAME godot_gdk

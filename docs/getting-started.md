@@ -132,8 +132,8 @@ for the canonical addon-side walk-through.
 
 ### To build the addons from source
 
-- Visual Studio 2022+ with the **C++ Desktop** workload
-- CMake 3.29+ (required by the `CMakePresets.json` schema version)
+- Visual Studio 2022 or 2026 with the **C++ Desktop** workload
+- CMake 3.29+ for VS2022, or **CMake 4.2+ for VS2026**
 - [vcpkg](https://github.com/microsoft/vcpkg) in manifest mode. The build
   reads `vcpkg.json` + `vcpkg-configuration.json` at the repo root and
   resolves the `ms-gdk[playfab]` and `gameinput` ports for you, so you
@@ -582,6 +582,37 @@ cmake --build --preset debug
 cmake --preset default-release
 cmake --build --preset release
 ```
+
+For Visual Studio 2026, use CMake 4.2 or newer and select the VS2026 presets:
+
+```powershell
+cmake --preset default-vs2026
+cmake --build --preset debug-vs2026
+cmake --preset default-vs2026-release
+cmake --build --preset release-vs2026
+
+# Equivalent helper commands:
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Debug
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Release
+```
+
+These presets use `Visual Studio 18 2026` and the default installed MSVC
+toolset. They keep separate caches in `build\vs2026` and
+`build\vs2026-release`; the existing presets still select VS2022.
+The helper also accepts `-VisualStudioVersion 2026` with `-Preset gdk-only`,
+`playfab-only`, `gameinput-only`, or `addon-package`. Their build directories
+are `build\<preset>-vs2026` and `build\<preset>-vs2026-release`.
+The matching configure presets use the same names, with `-release` last;
+for example, `gdk-only-vs2026-release`. The build presets add `-vs2026`
+to the existing name, for example, `release-gdk-vs2026`.
+
+The VS2026 presets use vcpkg, including the pinned `ms-gdk` edition.
+They do not change the installed-GDK or fuzz presets. VS2026 builds compile
+the GDK target privately as C++20 so the Windows SDK C++/WinRT headers use
+standard coroutines instead of the deprecated experimental header.
+Other targets retain C++17. No public addon API changes.
+The packaging helper `package_addons.ps1` still uses VS2022; use the build
+helper's `addon-package` scope to build the package targets with VS2026.
 
 > **Debug and Release are separate build trees.** godot-cpp's `GODOTCPP_TARGET`
 > is a configure-time cache variable, so `build/` only ever produces correct

@@ -171,6 +171,10 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/pr_local_validation.test.ps1
 
+      - name: Build helper unit tests
+        shell: pwsh
+        run: ./tools/ci/tests/build_addons.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'

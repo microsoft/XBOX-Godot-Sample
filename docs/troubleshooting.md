@@ -17,7 +17,7 @@ same project is fine. Or the build simply fails with a
 **PUBLIC** compile definitions — so they propagate into every addon DLL that
 links godot-cpp.
 
-Every preset here uses the multi-config `Visual Studio 17 2022` generator, where
+The presets use multi-config Visual Studio generators (2022 or 2026), where
 a single configure serves both configurations. So a `--config Release` build in
 a `template_debug` binary directory produces a *release-named* DLL that links
 the *debug* godot-cpp and carries debug-only ABI. It loads without complaint and
@@ -239,18 +239,21 @@ script is required.
 CMake Error: Generator "Visual Studio 17 2022" could not find any instance of Visual Studio.
 ```
 
-**Cause:** The repository CMake presets target Visual Studio 2022. This
+**Cause:** The default repository CMake presets target Visual Studio 2022. This
 error usually means Visual Studio 2022 is not installed, or only a different
 Visual Studio version is installed.
 
-**Fix:** Either install Visual Studio 2022 to match the presets, or configure
-manually with the generator for the Visual Studio version you have installed:
+**Fix:** Either install Visual Studio 2022 to match the default presets, or
+use CMake 4.2+ and the VS2026 presets:
 
 ```powershell
-# Replace the generator string with your installed Visual Studio version,
-# for example: "Visual Studio 17 2022" or "Visual Studio 18 2026"
-cmake -G "<your installed Visual Studio generator>" -A x64 -B build -DCMAKE_CXX_STANDARD=17 -DBUILD_GODOT_GDK=ON -DBUILD_GODOT_GAMEINPUT=ON
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Debug
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Release
 ```
+
+The VS2026 builds use `build\vs2026` and `build\vs2026-release`, not the
+VS2022 caches. Do not change the generator in an existing build directory.
+See [Building from source](getting-started.md#build) for the raw CMake commands.
 
 ## godot-cpp submodule not found
 

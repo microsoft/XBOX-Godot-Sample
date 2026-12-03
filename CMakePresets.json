@@ -168,6 +168,63 @@
             }
         },
         {
+            "name": "_vs2026",
+            "hidden": true,
+            "generator": "Visual Studio 18 2026"
+        },
+        {
+            "name": "default-vs2026",
+            "displayName": "Visual Studio 2026 x64 (Debug; CMake 4.2+)",
+            "inherits": ["_vs2026", "default"],
+            "binaryDir": "${sourceDir}/build/vs2026"
+        },
+        {
+            "name": "default-vs2026-release",
+            "displayName": "Visual Studio 2026 x64 (Release; CMake 4.2+)",
+            "inherits": ["_vs2026", "default-release"],
+            "binaryDir": "${sourceDir}/build/vs2026-release"
+        },
+        {
+            "name": "gdk-only-vs2026",
+            "inherits": ["_vs2026", "gdk-only"],
+            "binaryDir": "${sourceDir}/build/gdk-only-vs2026"
+        },
+        {
+            "name": "gdk-only-vs2026-release",
+            "inherits": ["_vs2026", "gdk-only-release"],
+            "binaryDir": "${sourceDir}/build/gdk-only-vs2026-release"
+        },
+        {
+            "name": "gameinput-only-vs2026",
+            "inherits": ["_vs2026", "gameinput-only"],
+            "binaryDir": "${sourceDir}/build/gameinput-only-vs2026"
+        },
+        {
+            "name": "gameinput-only-vs2026-release",
+            "inherits": ["_vs2026", "gameinput-only-release"],
+            "binaryDir": "${sourceDir}/build/gameinput-only-vs2026-release"
+        },
+        {
+            "name": "playfab-only-vs2026",
+            "inherits": ["_vs2026", "playfab-only"],
+            "binaryDir": "${sourceDir}/build/playfab-only-vs2026"
+        },
+        {
+            "name": "playfab-only-vs2026-release",
+            "inherits": ["_vs2026", "playfab-only-release"],
+            "binaryDir": "${sourceDir}/build/playfab-only-vs2026-release"
+        },
+        {
+            "name": "addon-package-vs2026",
+            "inherits": ["_vs2026", "addon-package"],
+            "binaryDir": "${sourceDir}/build/addon-package-vs2026"
+        },
+        {
+            "name": "addon-package-vs2026-release",
+            "inherits": ["_vs2026", "addon-package-release"],
+            "binaryDir": "${sourceDir}/build/addon-package-vs2026-release"
+        },
+        {
             "name": "_fuzz-base",
             "hidden": true,
             "generator": "Visual Studio 17 2022",
@@ -301,6 +358,56 @@
             "targets": [
                 "gdk_unit_tests"
             ]
+        },
+        {
+            "name": "debug-vs2026",
+            "inherits": "debug",
+            "configurePreset": "default-vs2026"
+        },
+        {
+            "name": "release-vs2026",
+            "inherits": "release",
+            "configurePreset": "default-vs2026-release"
+        },
+        {
+            "name": "debug-gdk-vs2026",
+            "inherits": "debug-gdk",
+            "configurePreset": "gdk-only-vs2026"
+        },
+        {
+            "name": "release-gdk-vs2026",
+            "inherits": "release-gdk",
+            "configurePreset": "gdk-only-vs2026-release"
+        },
+        {
+            "name": "debug-gameinput-vs2026",
+            "inherits": "debug-gameinput",
+            "configurePreset": "gameinput-only-vs2026"
+        },
+        {
+            "name": "release-gameinput-vs2026",
+            "inherits": "release-gameinput",
+            "configurePreset": "gameinput-only-vs2026-release"
+        },
+        {
+            "name": "debug-playfab-vs2026",
+            "inherits": "debug-playfab",
+            "configurePreset": "playfab-only-vs2026"
+        },
+        {
+            "name": "release-playfab-vs2026",
+            "inherits": "release-playfab",
+            "configurePreset": "playfab-only-vs2026-release"
+        },
+        {
+            "name": "debug-addon-package-vs2026",
+            "inherits": "debug-addon-package",
+            "configurePreset": "addon-package-vs2026"
+        },
+        {
+            "name": "release-addon-package-vs2026",
+            "inherits": "release-addon-package",
+            "configurePreset": "addon-package-vs2026-release"
         },
         {
             "name": "debug-fuzz",

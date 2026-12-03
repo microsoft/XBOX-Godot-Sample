@@ -28,6 +28,10 @@
     `Debug` (default) or `Release`. Maps to the matching build preset for the
     selected configure preset.
 
+.PARAMETER VisualStudioVersion
+    `2022` (default) or `2026`. VS2026 requires CMake 4.2 or newer and uses
+    separate build directories so it cannot reuse a VS2022 CMake cache.
+
 .PARAMETER Clean
     `Remove-Item -Recurse -Force` the binary dir before configure. Implies
     `-Reconfigure`.
@@ -50,6 +54,10 @@
 .EXAMPLE
     .\tools\build_addons.ps1 -Preset gdk-only -Clean
     Wipe `build/gdk-only`, reconfigure, then build only godot_gdk in Debug.
+
+.EXAMPLE
+    .\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Release
+    Build Release with VS2026 in `build\vs2026-release`.
 #>
 [CmdletBinding()]
 param(
@@ -61,7 +69,10 @@ param(
 
     [switch]$Clean,
 
-    [switch]$Reconfigure
+    [switch]$Reconfigure,
+
+    [ValidateSet('2022', '2026')]
+    [string]$VisualStudioVersion = '2022'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,7 +114,19 @@ $configurePreset = $configEntry.ConfigurePreset
 $binaryDirAbs = Join-Path $script:RepoRoot $configEntry.BinaryDir
 $buildPreset  = $Configuration.ToLowerInvariant() + $entry.BuildPrefix
 
-Write-Host "build_addons.ps1: Preset=$Preset Configuration=$Configuration ConfigurePreset=$configurePreset BuildPreset=$buildPreset BinaryDir=$($configEntry.BinaryDir)"
+$binaryDirRel = $configEntry.BinaryDir
+if ($VisualStudioVersion -eq '2026') {
+    $configurePreset = "$Preset-vs2026"
+    $binaryDirRel = if ($Preset -eq 'default') { 'build\vs2026' } else { "build\$Preset-vs2026" }
+    if ($Configuration -eq 'Release') {
+        $configurePreset += '-release'
+        $binaryDirRel += '-release'
+    }
+    $binaryDirAbs = Join-Path $script:RepoRoot $binaryDirRel
+    $buildPreset += '-vs2026'
+}
+
+Write-Host "build_addons.ps1: Preset=$Preset VisualStudioVersion=$VisualStudioVersion Configuration=$Configuration ConfigurePreset=$configurePreset BuildPreset=$buildPreset BinaryDir=$binaryDirRel"
 
 if ($Clean -and (Test-Path $binaryDirAbs)) {
     Write-Host "  Cleaning $binaryDirAbs"
@@ -117,7 +140,7 @@ if ($needConfigure) {
     Write-Host "  Configuring (cmake --preset $configurePreset)"
     Invoke-Cmake @('--preset', $configurePreset)
 } else {
-    Write-Host "  Reusing existing $($configEntry.BinaryDir) (use -Reconfigure to force)"
+    Write-Host "  Reusing existing $binaryDirRel (use -Reconfigure to force)"
 }
 
 Write-Host "  Building (cmake --build --preset $buildPreset)"
