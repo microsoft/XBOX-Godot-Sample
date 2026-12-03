@@ -149,7 +149,9 @@ if(BUILD_GODOT_GDK_EDITORTOOLS)
     )
 endif()
 
+include(GodotMsvcWorkers)
 add_subdirectory(godot-cpp)
+godot_configure_msvc_workers()
 
 # godot-cpp's GODOTCPP_TARGET is a configure-time cache string, so a single
 # binary directory can only ever build one configuration correctly. Each addon

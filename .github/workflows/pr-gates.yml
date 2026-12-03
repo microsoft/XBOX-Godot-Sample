@@ -227,6 +227,10 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Compiler input configure checks
+        shell: pwsh
+        run: ./tools/ci/tests/cmake_compiler_inputs.test.ps1
+
       - name: Build addons (GDK ${{ needs.scope.outputs.default_gdk }})
         id: build
         uses: ./.github/actions/build-addons

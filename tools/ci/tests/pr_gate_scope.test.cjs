@@ -293,6 +293,8 @@ test('core gate wiring and shared native inputs select everything', () => {
     'tools/ci/tests/pr_gate_scope.test.cjs',
     'CMakeLists.txt',
     'cmake/GodotExtensionCommon.cmake',
+    'cmake/GodotMsvcWorkers.cmake',
+    'tools/ci/tests/cmake_compiler_inputs.test.ps1',
     'godot-cpp',
     'vcpkg.json',
     '.gitmodules',

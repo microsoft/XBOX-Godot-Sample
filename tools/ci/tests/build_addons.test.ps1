@@ -8,11 +8,19 @@ Set-StrictMode -Version Latest
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $presets = Get-Content (Join-Path $repoRoot 'CMakePresets.json') -Raw | ConvertFrom-Json -AsHashtable
-$fixture = Join-Path ([System.IO.Path]::GetTempPath()) "godot-build-helper-$([guid]::NewGuid())"
+$fixture = Join-Path $repoRoot "build\test-fixtures\godot-build-helper-$([guid]::NewGuid())"
 $script:Calls = [System.Collections.Generic.List[object]]::new()
 
 function Assert-Equal($Expected, $Actual) {
     if ($Expected -ne $Actual) { throw "Expected '$Expected', got '$Actual'." }
+}
+
+function Assert-Throws([scriptblock]$Action, [string]$Message) {
+    try { & $Action } catch {
+        if ($_.Exception.Message -notlike "*$Message*") { throw }
+        return
+    }
+    throw "Expected an error containing '$Message'."
 }
 
 function Resolve-Preset($Collection, [string]$Name) {
@@ -95,6 +103,39 @@ try {
         }
     }
     Write-Host "PASS: $count build-helper cases (configure, cache reuse, reconfigure)."
+
+    $python = Join-Path $fixture 'selected python.cmd'
+    Set-Content $python "@echo off`r`necho godot-build-python-ok`r`nexit /b 0"
+    $badPython = Join-Path $fixture 'not-python.cmd'
+    Set-Content $badPython "@echo off`r`nexit /b 1"
+    $cacheFile = Join-Path $fixture 'build\CMakeCache.txt'
+    foreach ($cache in @(
+        '# no interpreter cached',
+        'Python3_EXECUTABLE:FILEPATH=C:/other/python.exe',
+        "Python3_EXECUTABLE:FILEPATH=$python`n_Python3_EXECUTABLE:INTERNAL=C:/other/python.exe",
+        "_Python3_EXECUTABLE:INTERNAL=$($python.Replace('\', '/'))",
+        "Python3_EXECUTABLE:FILEPATH=$python"
+    )) {
+        Set-Content $cacheFile $cache
+        $script:Calls.Clear()
+        & $helper -PythonExecutable $python 6>$null
+        $same = $cache -like '*selected python.cmd'
+        Assert-Equal $(if ($same) { 1 } else { 2 }) $script:Calls.Count
+        if (-not $same) {
+            Assert-Equal "-DPython3_EXECUTABLE:FILEPATH=$python" $script:Calls[0][2]
+        }
+    }
+    $script:Calls.Clear()
+    & $helper -Preset addon-package -Configuration Release -Reconfigure -PythonExecutable $python 6>$null
+    Assert-Equal '--preset addon-package-release' ($script:Calls[0][0..1] -join ' ')
+    Assert-Equal "-DPython3_EXECUTABLE:FILEPATH=$python" $script:Calls[0][2]
+    foreach ($invalid in @((Join-Path $fixture 'missing.exe'), $fixture, $badPython)) {
+        $script:Calls.Clear()
+        Assert-Throws { & $helper -PythonExecutable $invalid -Clean 6>$null } 'PythonExecutable must'
+        Assert-Equal 0 $script:Calls.Count
+        Assert-Equal $true (Test-Path $cacheFile)
+    }
+    Write-Host 'PASS: Python input validation, cache reuse/mismatch, and package configure propagation.'
 } finally {
     Remove-Item -LiteralPath $fixture -Recurse -Force
 }

@@ -225,6 +225,8 @@ const RULES = [
       'cmake/GodotExtensionCommon.cmake',
       'cmake/AssertGodotCppConfig.cmake',
       'cmake/GodotCppConfigGuard.cmake',
+      'cmake/GodotMsvcWorkers.cmake',
+      'tools/ci/tests/cmake_compiler_inputs.test.ps1',
       'cmake/run_doc_source_generator.py',
     ),
     apply: full,

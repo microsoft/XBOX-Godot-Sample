@@ -626,6 +626,64 @@ The build:
 - Copies built DLLs and runtime dependencies into each sample's `addons/<addon>/bin/`
 - Syncs addon metadata, editor scripts, GUT, and shared test support into the sample projects
 
+### Compiler workers and Python inputs
+
+MSBuild project parallelism (`CMAKE_BUILD_PARALLEL_LEVEL` or `--parallel`)
+is separate from MSVC's per-project compiler workers. The pinned godot-cpp
+chooses its own `/MP` count at configure time. Opt in to an explicit count:
+
+```powershell
+cmake --preset default -DGODOT_MSVC_COMPILER_WORKERS=2
+$env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
+cmake --build --preset debug
+```
+
+`GODOT_MSVC_COMPILER_WORKERS` accepts integers 1–65536 on MSVC only.
+It replaces godot-cpp's existing `/MP` option, including the option inherited
+by addons; it does not append competing flags. Empty/unset preserves upstream
+behavior. To remove a cached override, reconfigure with
+`-DGODOT_MSVC_COMPILER_WORKERS:STRING=`.
+Choose both parallelism settings for the agent's CPU and memory budget:
+multiple projects can each start that many compiler workers. No speedup is
+guaranteed.
+
+Select a Python interpreter explicitly when needed (including paths with spaces):
+
+```powershell
+.\tools\build_addons.ps1 -PythonExecutable 'C:\Python314\python.exe'
+# Equivalent raw CMake input (applies to bindings and addon doc generation):
+cmake --preset default -DPython3_EXECUTABLE:FILEPATH='C:\Python314\python.exe'
+```
+
+The helper validates that the path is a file running Python 3.4+ before
+cleaning or building, then passes `Python3_EXECUTABLE` to CMake. A missing or
+different cached interpreter automatically triggers reconfiguration; matching
+cached inputs can reuse the build tree. With no option, existing CMake Python
+discovery/cache behavior is unchanged. These are build-time controls only:
+addon contents, package layout, and runtime Python requirements are unchanged
+(distributed addons do not require Python).
+
+The helper has no general CMake `-D` passthrough. To use the worker override
+with it, configure the matching build directory first, then call the helper.
+For the VS2026 two-configuration build:
+
+```powershell
+$python = (Get-Command python -ErrorAction Stop).Source
+cmake --preset default-vs2026 -DGODOT_MSVC_COMPILER_WORKERS=2 "-DPython3_EXECUTABLE:FILEPATH=$python"
+if ($LASTEXITCODE -ne 0) { throw 'Debug configure failed.' }
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Debug -PythonExecutable $python
+if ($LASTEXITCODE -ne 0) { throw 'Debug build failed.' }
+
+cmake --preset default-vs2026-release -DGODOT_MSVC_COMPILER_WORKERS=2 "-DPython3_EXECUTABLE:FILEPATH=$python"
+if ($LASTEXITCODE -ne 0) { throw 'Release configure failed.' }
+.\tools\build_addons.ps1 -VisualStudioVersion 2026 -Configuration Release -PythonExecutable $python
+if ($LASTEXITCODE -ne 0) { throw 'Release build failed.' }
+```
+
+Do not pass `-Clean` to the helper after those configure steps: it deletes the
+configured directory and its worker override. Clean before configuration if
+needed. `-Reconfigure` preserves the override in the existing CMake cache.
+
 ### Selective builds
 
 ```powershell

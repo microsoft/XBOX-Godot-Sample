@@ -40,6 +40,10 @@
     Force `cmake --preset <configure-preset>` even when the binary dir's
     `CMakeCache.txt` already exists.
 
+.PARAMETER PythonExecutable
+    Optional path to a Python 3.4+ executable for binding and addon doc generation.
+    Reconfigures automatically when the selected interpreter differs from the cache.
+
 .OUTPUTS
     Exits 0 on success; otherwise the non-zero exit code from cmake.
 
@@ -72,13 +76,32 @@ param(
     [switch]$Reconfigure,
 
     [ValidateSet('2022', '2026')]
-    [string]$VisualStudioVersion = '2022'
+    [string]$VisualStudioVersion = '2022',
+
+    [ValidateNotNullOrEmpty()]
+    [string]$PythonExecutable
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+
+$selectedPython = $null
+if ($PSBoundParameters.ContainsKey('PythonExecutable')) {
+    if (-not (Test-Path -LiteralPath $PythonExecutable -PathType Leaf)) {
+        throw "PythonExecutable must name an existing Python executable: $PythonExecutable"
+    }
+    $selectedPython = (Resolve-Path -LiteralPath $PythonExecutable).ProviderPath
+    try {
+        $probe = & $selectedPython -c 'import sys; sys.exit("Python 3.4+ required") if sys.version_info < (3, 4) else print("godot-build-python-ok")' 2>&1
+        if ($LASTEXITCODE -ne 0 -or @($probe) -notcontains 'godot-build-python-ok') {
+            throw 'Not a supported Python interpreter.'
+        }
+    } catch {
+        throw "PythonExecutable must run Python 3.4+: $selectedPython. $_"
+    }
+}
 
 # Configure preset -> (build-preset prefix, per-configuration configure presets and
 # binary dirs relative to repo root). godot-cpp's GODOTCPP_TARGET is a
@@ -135,10 +158,25 @@ if ($Clean -and (Test-Path $binaryDirAbs)) {
 
 $cacheFile = Join-Path $binaryDirAbs 'CMakeCache.txt'
 $needConfigure = $Clean.IsPresent -or $Reconfigure.IsPresent -or -not (Test-Path $cacheFile)
+$configureArguments = @('--preset', $configurePreset)
+if ($selectedPython) {
+    # Both godot-cpp and godot_addon_doc_sources use FindPython3.
+    $configureArguments += "-DPython3_EXECUTABLE:FILEPATH=$selectedPython"
+    if (-not $needConfigure) {
+        $cachedPython = @(Select-String -LiteralPath $cacheFile -Pattern '^_?Python3_EXECUTABLE:[^=]+=(.*)$')
+        $mismatches = @($cachedPython | Where-Object {
+            $_.Matches[0].Groups[1].Value.Replace('/', '\') -ine $selectedPython.Replace('/', '\')
+        })
+        if ($cachedPython.Count -eq 0 -or $mismatches.Count -gt 0) {
+            Write-Host "  Python selection changed or absent in cache; reconfiguring for $selectedPython"
+            $needConfigure = $true
+        }
+    }
+}
 
 if ($needConfigure) {
     Write-Host "  Configuring (cmake --preset $configurePreset)"
-    Invoke-Cmake @('--preset', $configurePreset)
+    Invoke-Cmake $configureArguments
 } else {
     Write-Host "  Reusing existing $binaryDirRel (use -Reconfigure to force)"
 }
