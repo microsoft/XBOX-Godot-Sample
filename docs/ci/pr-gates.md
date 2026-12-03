@@ -67,7 +67,10 @@ the YAML when creating or running the definition. It does not change the
 bootstrap pipeline or enable push and PR triggers.
 
 The image must provide **Visual Studio 2026 with the C++ Desktop workload
-and a Windows SDK**, **CMake 4.2+**, **Python 3 on PATH**, Git, and PowerShell 7.
+and a Windows SDK**, **CMake 4.2+**, **Python 3.13 in the agent tool cache**,
+Git, and PowerShell 7. `UsePythonVersion@0` adds the cached interpreter to PATH;
+downloads from the Python versions registry are disabled. An image without
+that cached version fails explicitly instead of installing an interpreter.
 The pipeline selects the VS 2026 presets; local builds still default to VS 2022.
 The first step checks these prerequisites
 and reports the missing tools before restoring dependencies. If it fails,

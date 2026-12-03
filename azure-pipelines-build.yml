@@ -24,6 +24,14 @@ jobs:
     submodules: recursive
     persistCredentials: false
 
+  - task: UsePythonVersion@0
+    displayName: Select Python 3.13 from the image tool cache
+    inputs:
+      versionSpec: '3.13'
+      architecture: x64
+      addToPath: true
+      disableDownloadFromRegistry: true
+
   - task: PowerShell@2
     displayName: Check native build image prerequisites
     inputs:
