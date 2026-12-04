@@ -133,13 +133,18 @@ to match the installed x64 package in both configurations. Missing metadata or
 different versions fail the step. The specifications are copied unchanged,
 with source paths and SHA256 hashes retained in `native-build-evidence`.
 
-This makes the actual NuGet identities available to the
-[NuGet detector](https://github.com/microsoft/component-detection/blob/main/docs/detectors/nuget.md).
-The vcpkg resource detector can emit versionless resource entries for these
+The helper also writes a `cgmanifest.json` in that directory using the exact
+identities from those validated specifications and the public
+[component manifest schema](https://json.schemastore.org/component-detection-manifest.json).
+This explicit declaration is needed because the scan service can filter raw
+NuGet specifications as noisy locations, even after the NuGet detector finds
+them. The manifest is retained alongside the original specifications.
+The vcpkg resource detector also emits versionless resource entries for these
 NuGet downloads, which the registration service rejects. No SBOM, component
 version, or detector policy is changed to hide those warnings. Confirm that
-the corresponding NuGet identities were accepted in the component scan;
-staging metadata alone is not proof of registration or vulnerability coverage.
+the corresponding explicit NuGet registrations were accepted in the component
+scan; staging metadata alone is not proof of registration or vulnerability
+coverage.
 
 ## Scoped gate selection
 

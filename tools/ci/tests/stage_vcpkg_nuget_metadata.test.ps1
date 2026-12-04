@@ -52,6 +52,19 @@ Status: install ok installed
     & $helper -VcpkgRoot $vcpkg -InstalledDirectories $installed -Destination $destination
     $evidence = @(Get-Content -LiteralPath (Join-Path $destination 'metadata-evidence.json') -Raw | ConvertFrom-Json)
     if ($evidence.Count -ne 3) { throw 'Expected three NuGet identities.' }
+    $manifest = Get-Content -LiteralPath (Join-Path $destination 'cgmanifest.json') -Raw | ConvertFrom-Json
+    if ($manifest.version -ne 1 -or $manifest.registrations.Count -ne 3) {
+        throw 'Expected three explicit component registrations.'
+    }
+    foreach ($registration in $manifest.registrations) {
+        $nuget = $registration.component.nuget
+        if ($registration.component.type -ne 'nuget' -or
+            -not $inputs.Contains($nuget.name) -or
+            $nuget.version -ne $inputs[$nuget.name][1] -or
+            $registration.developmentDependency) {
+            throw 'Component registration differs from the original installed NuGet identity.'
+        }
+    }
     foreach ($entry in $evidence) {
         $copy = Join-Path $destination "$($entry.id).nuspec"
         if ((Get-FileHash -LiteralPath $copy).Hash -ne $entry.sha256 -or
@@ -76,7 +89,7 @@ Status: install ok installed
     Remove-Item -LiteralPath $gameinput
     Assert-Throws { & $helper -VcpkgRoot $vcpkg -InstalledDirectories $installed -Destination $destination } 'not found'
     if (Test-Path -LiteralPath $destination) { throw 'Invalid inputs created a scan destination.' }
-    Write-Host 'NuGet metadata tests passed: original bytes, fresh output, both configurations, installed status, version, DTD, missing metadata.'
+    Write-Host 'NuGet metadata tests passed: original bytes, component registrations, fresh output, both configurations, installed status, version, DTD, missing metadata.'
 } finally {
     if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
 }

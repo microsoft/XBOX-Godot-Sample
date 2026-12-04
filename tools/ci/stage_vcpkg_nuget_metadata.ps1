@@ -84,4 +84,19 @@ foreach ($id in $packages.Keys) {
 }
 @($packages.Keys | ForEach-Object { $metadata[$_] }) | ConvertTo-Json -Depth 4 |
     Set-Content -LiteralPath (Join-Path $Destination 'metadata-evidence.json') -Encoding utf8
-Write-Host 'Staged three original NuGet specifications for component detection; no vcpkg SBOMs were changed.'
+$manifest = [ordered]@{
+    '$schema' = 'https://json.schemastore.org/component-detection-manifest.json'
+    version = 1
+    registrations = @($packages.Keys | ForEach-Object {
+        [ordered]@{
+            component = [ordered]@{
+                type = 'nuget'
+                nuget = [ordered]@{ name = $_; version = $metadata[$_].version }
+            }
+            developmentDependency = $false
+        }
+    })
+}
+$manifest | ConvertTo-Json -Depth 6 |
+    Set-Content -LiteralPath (Join-Path $Destination 'cgmanifest.json') -Encoding utf8
+Write-Host 'Staged three original NuGet specifications and their component registrations; no vcpkg SBOMs were changed.'
