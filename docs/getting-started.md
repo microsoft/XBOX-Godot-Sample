@@ -169,21 +169,59 @@ cd XBOX-Godot-Sample
 .\tools\package_addons.ps1
 ```
 
-The helper configures the `addon-package` CMake preset, builds Debug and
-Release native addon DLLs by default, stages the drop-in addon files under
-`build\dist\godot-gdk-addons\addons\`, and writes
-`build\dist\godot-gdk-addons-debug-release.zip`. Copy the addon folders
-you need from `build\dist\godot-gdk-addons\addons\` into your Godot
-project's `addons/` folder (or extract the zip there).
+The helper builds the `addon-package` CMake preset for Debug and for
+Release (each in its own binary directory), then writes three drop-in
+ZIPs to `build\dist\`:
 
-The package build:
+- `godot-gdk-<version>-windows-x86_64.zip`
+- `godot-playfab-<version>-windows-x86_64.zip`
+- `godot-gdk-editortools-<version>.zip`
+
+`<version>` is `dev` unless you set `-Version`. Each ZIP has an `addons\`
+directory, `LICENSE`, and `GETTING_STARTED.md`. Extract the ZIPs that you
+need into your Godot project root.
+
+The packages contain only tracked runtime, editor, and `doc_classes`
+files plus an explicit list of DLLs for each addon:
+
+- `godot_gdk`: the Debug and Release addon DLLs, `libHttpClient.dll`,
+  `XCurl.dll`, and `GameChat2.dll`.
+- `godot_playfab`: the Debug and Release addon DLLs, `libHttpClient.dll`,
+  `XCurl.dll`, `Party.dll`, `PlayFabCore.dll`, `PlayFabGameSave.dll`,
+  `PlayFabMultiplayer.dll`, and `PlayFabServices.dll`.
+
+The packager stops if a DLL is missing, if a shared DLL differs between
+the configurations or the addons, or if a build cache enables the PlayFab
+test hooks. Add `-IncludeDebugSymbols` to include the addon PDB files.
+
+The packages do not include `godot_gameinput`. To use GameInput, build it
+from source (`cmake --preset gameinput-only`) and copy
+`addons\godot_gameinput\` without `src\`, `tests_support\`, and
+`CMakeLists.txt`.
+
+To package binaries that another build produced (for example, signed
+binaries), use package-only mode. It never configures or builds:
+
+```powershell
+.\tools\package_addons.ps1 -PackageOnly -PrebuiltRoot <root> -Version <version>
+```
+
+`<root>` must contain `Debug\` and `Release\`, each with the
+`CMakeCache.txt` of its producing build and
+`addons\<addon>\bin\<DLLs>` for `godot_gdk` and `godot_playfab`. Put the
+vendor notice files in `<root>\THIRD_PARTY_NOTICES\` or pass
+`-ThirdPartyNoticeFiles`; package-only mode requires them.
+
+To check real packages with a stock Godot editor and its export
+templates, run `tools\test_addon_packages.ps1`. It imports each package
+into a new project, checks that the extensions load, and exports and runs
+Debug and Release games.
+
+A normal (non-package) build also:
 
 - Outputs each addon's DLLs and PDBs into `addons/<addon>/bin/`
-- Copies the runtime dependency DLLs (`libHttpClient.dll`,
-  `Microsoft.XBOX.Services.C.Thunks.dll` for Release or
-  `Microsoft.XBOX.Services.C.Thunks.Debug.dll` for Debug, `PlayFabCore.dll`,
-  `PlayFabServices.dll`, `PlayFabGameSave.dll`, `PlayFabMultiplayer.dll`,
-  `Party.dll`) into the same `bin/` folder so they ship side-by-side
+- Copies the runtime dependency DLLs into the same `bin/` folder so they
+  ship side-by-side
 - Syncs the addon directories into every sample project under `sample/`
 
 If you only need one addon during development, use the targeted presets
@@ -210,9 +248,9 @@ your_project/
         ├── bin/                       # native DLLs + runtime deps
         │   ├── godot_gdk.windows.debug.x86_64.dll
         │   ├── godot_gdk.windows.release.x86_64.dll
+        │   ├── GameChat2.dll
         │   ├── libHttpClient.dll
-        │   ├── Microsoft.XBOX.Services.C.Thunks.Debug.dll
-        │   └── Microsoft.XBOX.Services.C.Thunks.dll
+        │   └── XCurl.dll
         ├── doc_classes/               # in-editor F1 documentation
         ├── editor/                    # editor plugin scripts
         ├── runtime/                   # XboxBootstrap autoload
@@ -220,7 +258,8 @@ your_project/
         └── plugin.cfg                 # editor plugin manifest
 ```
 
-Repeat for `godot_playfab/` and `godot_gameinput/` if you want them. The
+Repeat for `godot_playfab/` (and `godot_gameinput/` from a source build)
+if you want them. The
 `bin/` folder of each addon already contains every native runtime
 dependency that addon needs — copy the directory recursively and you're
 done.
@@ -229,9 +268,9 @@ done.
 > dynamic library not found` and the addon's singletons never register.
 > 64-bit Windows is the only target the addons currently build for.
 
-> ⚠️ **Copy from the packaged output, not a raw dev build.** The
-> `build\dist\godot-gdk-addons\addons\` layout produced by
-> [`tools\package_addons.ps1`](#1-build-the-addon-binaries) is already
+> ⚠️ **Copy from the packaged output, not a raw dev build.** The ZIPs
+> that [`tools\package_addons.ps1`](#1-build-the-addon-binaries) writes to
+> `build\dist\` are already
 > consumer-ready. A raw in-tree `addons\<addon>\` directory from a
 > `cmake --build` dev build *also* contains `src\`, `tests_support\`, and
 > `CMakeLists.txt`. The `tests_support\` scripts extend `GutTest` (from
@@ -564,8 +603,8 @@ git submodule update --init --recursive
 
 ### Build
 
-For a packaged drop-in build (stages addons under `build\dist\` and
-produces an addons zip):
+For packaged drop-in builds (writes separate GDK, PlayFab, and editor-tools
+ZIPs to `build\dist\`):
 
 ```powershell
 .\tools\package_addons.ps1
