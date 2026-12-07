@@ -72,8 +72,10 @@ The report names the selected engines and lists unselected versions under
 The branch record in `.github/gdk-versions.json` identifies the family, package
 version and edition. The wrapper reads `_GRDK_EDITION` from the restored
 `grdk.h` and the package version from vcpkg metadata. If either value differs
-from the branch record, the run stops before live tests. The wrapper does not
-edit the candidate checkout to select another GDK.
+from the branch record, the run stops before live tests. The package comparison
+ignores a trailing vcpkg port-version suffix, such as `#1`, but still requires
+the same upstream version. The report keeps the full restored package version.
+The wrapper does not edit the candidate checkout to select another GDK.
 
 Other GDK families use their own release branches and require a separate run
 against that branch.
