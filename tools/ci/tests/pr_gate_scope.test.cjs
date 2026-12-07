@@ -60,11 +60,17 @@ test('GameInput change selects only GameInput', () => {
   assert.deepEqual(r.parse.paths, scope.PARSE_SCOPES.gameinput.slice().sort());
 });
 
-test('shared initialization stubs select both owners without native tests', () => {
-  for (const file of ['godot_telemetry.h', 'godot_telemetry.cpp']) {
-    const r = classify(`addons/initialization_telemetry/${file}`);
+test('initialization telemetry inputs select both owners and doctest', () => {
+  for (const file of [
+    'addons/initialization_telemetry/godot_telemetry.cpp',
+    'addons/initialization_telemetry/telemetry_event.h',
+    'addons/initialization_telemetry/telemetry_transport.cpp',
+    'cmake/XboxTelemetry.cmake',
+    'tools/fetch_xbox_telemetry.ps1',
+  ]) {
+    const r = classify(file);
     assert.deepEqual(r.components, ['gdk', 'playfab']);
-    assert.equal(r.doctest, false);
+    assert.equal(r.doctest, true);
     assert.equal(r.full, false);
     assert.equal(r.editortools, false);
     assert.deepEqual(r.fuzz_targets, []);
@@ -170,6 +176,11 @@ test('C++ test inputs select only doctest/fuzz work', () => {
   assert.equal(dt.doctest, true);
   assert.deepEqual(dt.components, []);
   assert.deepEqual(dt.fuzz_targets, []);
+
+  const tele = classify('tests/cpp/telemetry/test_telemetry_event.cpp');
+  assert.equal(tele.doctest, true);
+  assert.deepEqual(tele.components, []);
+  assert.deepEqual(tele.fallback, []);
 
   const corpus = classify('tests/cpp/fuzz/corpus/playfab_fuzz_party_codec/seed1');
   assert.equal(corpus.doctest, false);
