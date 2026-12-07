@@ -96,18 +96,6 @@ TEST_CASE("SdkComponentInitialized omits unavailable versions and never serializ
     }
 }
 
-TEST_CASE("title identifiers are collected locally but never serialized under schema 1.0.0") {
-    InitializationMetadata metadata = editor_metadata();
-    metadata.xbox_title_id = "1A2B3C4D";
-    metadata.playfab_title_id = "ABCDE";
-    const auto json = initialized_event_json(metadata);
-    REQUIRE(json);
-    CHECK(*json == *initialized_event_json(editor_metadata()));
-    for (const auto *text : { "1A2B3C4D", "ABCDE", "itleId", "title" }) {
-        CHECK(json->find(text) == std::string::npos);
-    }
-}
-
 TEST_CASE("string values escape JSON control characters") {
     InitializationMetadata metadata = editor_metadata();
     metadata.component_id = std::string("a\nb\tc") + '\x01';

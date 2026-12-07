@@ -54,12 +54,7 @@ failure is silent; it does not change the result of `initialize()`.
 | `gdkBuildSdkVersion` | The GDK edition that the addon was compiled against, for example `260405` |
 
 The event does not contain user identities, device identifiers, file paths,
-project names, or game content.
-
-The addon also reads the Xbox title ID (`XGameGetXboxTitleId()`) and the
-PlayFab title ID. Schema 1.0.0 does not contain these fields, so the addon does
-**not** put them in the event. The verbose preview shows only whether each ID
-is present.
+project names, title IDs, or game content.
 
 ## How to stop telemetry
 

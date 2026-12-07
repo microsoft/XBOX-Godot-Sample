@@ -15,7 +15,6 @@
 #endif
 #include <windows.h>
 #include <grdk.h>
-#include <XGame.h>
 #include <XPackage.h>
 #include <XSystem.h>
 
@@ -23,8 +22,6 @@
 #if GODOT_ADDON_TELEMETRY_UPLOAD
 #include "telemetry_transport.h"
 #endif
-
-#include <cstdio>
 
 namespace initialization_telemetry {
 namespace {
@@ -38,16 +35,6 @@ void diagnostic(const char *p_message) {
     }
 }
 
-std::string xbox_title_id() {
-    uint32_t title_id = 0;
-    if (FAILED(XGameGetXboxTitleId(&title_id)) || title_id == 0) {
-        return std::string();
-    }
-    char text[9]{};
-    std::snprintf(text, sizeof(text), "%08X", title_id);
-    return text;
-}
-
 } // namespace
 
 void initialize() {}
@@ -58,7 +45,7 @@ void shutdown() {
 #endif
 }
 
-void record_initialized(bool p_with_options, const godot::String &, const godot::String &p_playfab_title_id) {
+void record_initialized(bool p_with_options, const godot::String &) {
     using namespace godot;
     const EnvironmentSuppression suppression = process_suppression();
     if (suppression != EnvironmentSuppression::absent_or_empty) {
@@ -100,8 +87,6 @@ void record_initialized(bool p_with_options, const godot::String &, const godot:
 #if defined(_GRDK_EDITION) && _GRDK_EDITION != 999999
     metadata.gdk_build_sdk_version = std::to_string(_GRDK_EDITION);
 #endif
-    metadata.xbox_title_id = xbox_title_id();
-    metadata.playfab_title_id = p_playfab_title_id.utf8().get_data();
 
     std::optional<std::string> json = initialized_event_json(metadata);
     if (!json) {
@@ -111,11 +96,8 @@ void record_initialized(bool p_with_options, const godot::String &, const godot:
 #if GODOT_ADDON_TELEMETRY_UPLOAD
     transport::submit(std::move(*json));
 #else
-    // Local preview only. Title IDs are reported by presence, never by value.
     UtilityFunctions::print_verbose(String("[Initialization telemetry] Upload disabled; event preview: ") +
-            String::utf8(json->c_str()) +
-            String(" (Xbox title ID ") + (metadata.xbox_title_id.empty() ? "absent" : "present") +
-            String(", PlayFab title ID ") + (metadata.playfab_title_id.empty() ? "absent" : "present") + String(")"));
+            String::utf8(json->c_str()));
 #endif
 }
 
@@ -129,7 +111,7 @@ void initialize() {}
 
 void shutdown() {}
 
-void record_initialized(bool, const godot::String &, const godot::String &) {}
+void record_initialized(bool, const godot::String &) {}
 
 } // namespace initialization_telemetry
 
