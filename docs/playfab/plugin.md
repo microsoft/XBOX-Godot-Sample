@@ -441,6 +441,14 @@ if lobby_result.ok:
 
 Use `tools\configure_playfab_test_title.ps1` with a PlayFab developer secret in `PLAYFAB_DEVELOPER_SECRET_KEY` to provision a sandbox title for live coverage. The script creates the custom-ID smoke account, Multiplayer worker accounts, a two-player matchmaking queue keyed by a `run_id` equality rule, leaderboard/statistic definitions, service fixture accounts, title/publisher/player data keys, a catalog draft item, and a title-data marker describing those resources.
 
+## Initialization telemetry
+
+Official builds can record a development-only event after each successful
+`PlayFab.initialize()`. The event does not contain the PlayFab title ID. Source
+builds with the default presets contain no telemetry code. Set
+`GODOT_ADDON_SUPPRESS_TELEMETRY` to any nonempty value to stop it. See
+[`initialization-telemetry.md`](../initialization-telemetry.md).
+
 ## Testing this addon
 
 `godot_playfab` is exercised by the `tests\godot\playfab\` host. The host covers the root singleton, class registration, runtime initialization, PlayFab user wrappers, Game Saves services, leaderboard services (including friend-source binding metadata, validation, and actual request snapshots), API service contracts, Multiplayer service contracts, Party public-surface contract, validation/error paths, and live custom-ID/Game Saves/leaderboard flows through files such as `tests\godot\playfab\tests\test_game_saves_live.gd`, `tests\godot\playfab\tests\test_leaderboards_live.gd`, `tests\godot\playfab\tests\test_api_services.gd`, `tests\godot\playfab\tests\test_multiplayer_contract.gd`, `tests\godot\playfab\tests\test_party.gd`, and `tests\godot\playfab\tests\test_validation_walk.gd`.

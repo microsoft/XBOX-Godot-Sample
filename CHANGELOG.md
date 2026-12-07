@@ -8,6 +8,16 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
+### Added
+
+- Initialization telemetry for `godot_gdk` and `godot_playfab`: a
+  development-only `SdkComponentInitialized` 1.0.0 event after a successful
+  `initialize()`. It is OFF in source builds (`GODOT_ADDON_TELEMETRY`, default
+  OFF). The new `official` / `official-release` presets turn it ON as a local
+  preview only. Upload needs `GODOT_ADDON_TELEMETRY_UPLOAD=ON`, which no preset
+  sets. Set `GODOT_ADDON_SUPPRESS_TELEMETRY` to stop it. See
+  [docs/initialization-telemetry.md](docs/initialization-telemetry.md).
+
 ## [2604.5.0]
 
 ### Changed — BREAKING

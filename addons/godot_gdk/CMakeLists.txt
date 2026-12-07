@@ -1,5 +1,6 @@
 include(GodotExtensionCommon)
 include(GDKDependencies)
+include(XboxTelemetry)
 
 gdk_require_ms_gdk()
 gdk_xsapi_thunks_dlls(XSAPI_THUNKS_DLLS)
@@ -40,7 +41,6 @@ add_library(godot_gdk SHARED
     src/xbox_game_save.cpp
     src/xbox_game_chat.cpp
     src/xbox_networking.cpp
-    ../initialization_telemetry/godot_telemetry.cpp
 )
 
 target_include_directories(godot_gdk PRIVATE
@@ -61,6 +61,12 @@ godot_cpp_config_guard(godot_gdk)
 target_compile_definitions(godot_gdk PRIVATE _GAMING_DESKTOP)
 
 godot_addon_configure_target(
+    TARGET godot_gdk
+    ADDON_NAME godot_gdk
+    PROJECT_DIRS ${GODOT_GDK_PROJECT_DIRS}
+)
+
+initialization_telemetry_configure(
     TARGET godot_gdk
     ADDON_NAME godot_gdk
     PROJECT_DIRS ${GODOT_GDK_PROJECT_DIRS}
