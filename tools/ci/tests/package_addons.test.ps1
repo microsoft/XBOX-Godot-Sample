@@ -110,8 +110,7 @@ BUILD_GODOT_PLAYFAB:BOOL=ON
     foreach ($addon in $dependencies.Keys) {
         $name = "$($addon.Replace('_', '-'))-1.2.3-windows-x86_64.zip"
         $prefix = "addons/$addon"
-        $expected = @('LICENSE', 'GETTING_STARTED.md', 'THIRD_PARTY_NOTICES/ms-gdk.txt',
-            "$prefix/LICENSE", "$prefix/GETTING_STARTED.md", "$prefix/THIRD_PARTY_NOTICES/ms-gdk.txt",
+        $expected = @("$prefix/LICENSE", "$prefix/GETTING_STARTED.md", "$prefix/THIRD_PARTY_NOTICES/ms-gdk.txt",
             "$prefix/plugin.cfg", "$prefix/$addon.gdextension", "$prefix/runtime/bootstrap.gd",
             "$prefix/editor/plugin.gd", "$prefix/doc_classes/Class.xml")
         $expected += @($dependencies[$addon] | ForEach-Object { "$prefix/bin/$_" })
@@ -127,8 +126,7 @@ BUILD_GODOT_PLAYFAB:BOOL=ON
             }
         } finally { $archive.Dispose() }
     }
-    Assert-ZipShape 'godot-gdk-editortools-1.2.3.zip' @('LICENSE', 'GETTING_STARTED.md',
-        'addons/godot_gdk_editortools/LICENSE', 'addons/godot_gdk_editortools/GETTING_STARTED.md',
+    Assert-ZipShape 'godot-gdk-editortools-1.2.3.zip' @('addons/godot_gdk_editortools/LICENSE', 'addons/godot_gdk_editortools/GETTING_STARTED.md',
         'addons/godot_gdk_editortools/plugin.cfg', 'addons/godot_gdk_editortools/run.gd',
         'addons/godot_gdk_editortools/gdkpkg.cmd', 'addons/godot_gdk_editortools/gdkpkg.sh',
         'addons/godot_gdk_editortools/core/cli.gd', 'addons/godot_gdk_editortools/editor/plugin.gd')
@@ -176,6 +174,11 @@ BUILD_GODOT_PLAYFAB:BOOL=ON
     Remove-Item -LiteralPath $vendorNotice
     Assert-Failure 'Vendor notices are required'
     Write-Fixture $vendorNotice 'vendor notices'
+    $extension = Join-Path $fixture 'addons\godot_gdk\godot_gdk.gdextension'
+    $goodExtension = Get-Content -LiteralPath $extension -Raw
+    Write-Fixture $extension ($goodExtension + "`nwindows.debug.arm64 = `"res://addons/godot_gdk/bin/godot_gdk.windows.debug.arm64.dll`"")
+    Assert-Failure 'names a library that the package does not contain'
+    Write-Fixture $extension $goodExtension
     $errorText = ''
     try {
         & $packager -PackageOnly -PrebuiltRoot $inputRoot -Clean 3>$null 6>$null

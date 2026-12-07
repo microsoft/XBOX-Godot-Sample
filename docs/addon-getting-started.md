@@ -12,9 +12,10 @@ deeper API notes), see [`docs/getting-started.md`](getting-started.md).
 
 `.\tools\package_addons.ps1` (see [Getting started](getting-started.md))
 creates three independent ZIPs. Extract the ones that you need into your
-project root. Each ZIP has one `addons/<addon>/` directory, `LICENSE`,
-this `GETTING_STARTED.md`, and the supplied runtime vendor notices. Copies
-of these files are also inside each addon directory.
+project root, or install them from the Godot Asset Store. Each ZIP has
+only one `addons/<addon>/` directory. That directory contains the addon,
+`LICENSE`, this `GETTING_STARTED.md`, and, for the runtime addons, the
+supplied vendor notices in `THIRD_PARTY_NOTICES/`.
 
 | ZIP | Contents |
 |---|---|
