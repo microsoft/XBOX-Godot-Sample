@@ -2,6 +2,25 @@
 
 Common build and runtime issues for the XBOX Godot Sample addons.
 
+## Hardening build failures
+
+`GODOT_MSVC_HARDENING=ON` requires MSVC with CastGuard and IPO support and
+matching x64 Spectre runtime libraries. Install libraries for the selected
+toolset. Do not copy libraries from another toolset. The Spectre helper does
+not install anything unless you supply `-Install`.
+
+The pinned public godot-cpp generator emits a signed-minimum enum value as
+unary minus on an unsigned literal. `/sdl` makes warning C4146 an error.
+A hardened source build therefore fails until that generator defect is fixed
+in godot-cpp. This option does not suppress the error or change the submodule.
+Use a compatible, trusted godot-cpp package, or leave hardening OFF for the
+ordinary source build.
+
+Package configuration rejects missing expected identities, mismatched
+producer identities or ABI, failed checksums, and missing configuration
+libraries. Use the producer's exact compiler, toolset, SDK, and `/MD` runtime.
+Do not map a Debug package to Release to bypass a mismatch.
+
 ## Release build linked the debug godot-cpp
 
 **Symptom:**

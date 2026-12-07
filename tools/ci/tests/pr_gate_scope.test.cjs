@@ -24,6 +24,24 @@ function assertNoNative(r) {
 
 // ── Routing table ───────────────────────────────────────────────────────────
 
+test('shared build policy and helper tests select all native owners', () => {
+  for (const p of [
+    'cmake/GodotCppPackage.cmake',
+    'tools/ci/install_spectre_libraries.ps1',
+    'tools/ci/merge_sourcelink.ps1',
+    'tools/ci/verify_private_cpp.ps1',
+    'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+    'tools/ci/tests/build_helpers.test.ps1',
+    'tools/ci/tests/build_policy.test.ps1',
+  ]) {
+    const r = classify(p);
+    assert.equal(r.full, true, p);
+    assert.equal(r.native, true, p);
+    assert.deepEqual(r.components, ['gdk', 'playfab', 'gameinput'], p);
+    assert.deepEqual(r.fallback, [], p);
+  }
+});
+
 test('docs-only change selects no expensive gates', () => {
   const r = classify('docs/ci/pr-gates.md', 'README.md', 'spec/gdext-gdk.md', '.github/copilot-instructions.md');
   assert.equal(r.full, false);
