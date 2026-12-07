@@ -99,6 +99,8 @@ function(godot_addon_configure_target)
             VERBATIM)
         set_source_files_properties("${merged_map}" PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
         target_sources(${ARG_TARGET} PRIVATE "${merged_map}")
+        set_property(TARGET ${ARG_TARGET} APPEND PROPERTY LINK_DEPENDS
+            "${producer_map}" "${GODOT_MSVC_SOURCELINK_FILE}" "${merge_script}" "${merged_map}")
         target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${merged_map}")
     elseif(GODOT_MSVC_SOURCELINK_FILE)
         target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${GODOT_MSVC_SOURCELINK_FILE}")

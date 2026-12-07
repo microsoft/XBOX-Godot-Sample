@@ -179,11 +179,12 @@ project's `addons/` folder (or extract the zip there).
 The package build:
 
 - Outputs each addon's DLLs and PDBs into `addons/<addon>/bin/`
-- Copies the runtime dependency DLLs (`libHttpClient.dll`,
-  `Microsoft.XBOX.Services.C.Thunks.dll` for Release or
-  `Microsoft.XBOX.Services.C.Thunks.Debug.dll` for Debug, `PlayFabCore.dll`,
+- Copies runtime dependency DLLs (`libHttpClient.dll`, `XCurl.dll`,
+  `GameChat2.dll`, `PlayFabCore.dll`,
   `PlayFabServices.dll`, `PlayFabGameSave.dll`, `PlayFabMultiplayer.dll`,
   `Party.dll`) into the same `bin/` folder so they ship side-by-side
+- Uses static XSAPI linkage in `godot_gdk`; XSAPI Thunks DLLs are not required
+  or included
 - Syncs the addon directories into every sample project under `sample/`
 
 If you only need one addon during development, use the targeted presets
@@ -211,8 +212,8 @@ your_project/
         │   ├── godot_gdk.windows.debug.x86_64.dll
         │   ├── godot_gdk.windows.release.x86_64.dll
         │   ├── libHttpClient.dll
-        │   ├── Microsoft.XBOX.Services.C.Thunks.Debug.dll
-        │   └── Microsoft.XBOX.Services.C.Thunks.dll
+        │   ├── XCurl.dll
+        │   └── GameChat2.dll
         ├── doc_classes/               # in-editor F1 documentation
         ├── editor/                    # editor plugin scripts
         ├── runtime/                   # XboxBootstrap autoload

@@ -155,15 +155,36 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/flags-$<CONFIG>.txt"
         Invoke-CMake @('--build', $build, '--config', $config)
         & "$build\$config\copy_check.exe"
         if ($LASTEXITCODE -ne 0) { throw "SCID copy/native package check failed: $config" }
+        $addonArtifact = (Get-Content "$build\artifact-$config.txt" -Raw).Trim()
         $map = Get-Content "$build\addon-merged-sourcelink.json" -Raw | ConvertFrom-Json -AsHashtable
         if ($map.documents.Count -ne 2) { throw 'Package SourceLink merge lost sources.' }
+        Start-Sleep -Milliseconds 1100
         '{"documents":{"consumer/updated.cpp":"https://example.test/updated.cpp"}}' | Set-Content $consumerMap
         Invoke-CMake @('--build', $build, '--config', $config)
         $map = Get-Content "$build\addon-merged-sourcelink.json" -Raw | ConvertFrom-Json -AsHashtable
         if (-not $map.documents.Contains('consumer/updated.cpp')) {
             throw "Consumer SourceLink changes did not regenerate and relink: $config"
         }
-        '{"documents":{"producer/*":"https://example.test/conflicting/*"}}' | Set-Content $consumerMap
+        $producerMap = Join-Path $build 'addon-godot-cpp-sourcelink.json'
+        Start-Sleep -Milliseconds 1100
+        '{"documents":{"producer/updated.cpp":"https://example.test/producer-updated.cpp"}}' |
+            Set-Content $producerMap
+        Invoke-CMake @('--build', $build, '--config', $config)
+        $map = Get-Content "$build\addon-merged-sourcelink.json" -Raw | ConvertFrom-Json -AsHashtable
+        if (-not $map.documents.Contains('producer/updated.cpp')) {
+            throw "Producer SourceLink changes did not regenerate and relink: $config"
+        }
+        $mergeScript = Join-Path $fixture 'tools\ci\merge_sourcelink.ps1'
+        $linkTime = (Get-Item -LiteralPath $addonArtifact).LastWriteTimeUtc
+        Start-Sleep -Milliseconds 1100
+        Add-Content -LiteralPath $mergeScript -Value '# Modified to test the link dependency.'
+        Invoke-CMake @('--build', $build, '--config', $config)
+        if ((Get-Item -LiteralPath $addonArtifact).LastWriteTimeUtc -le $linkTime) {
+            throw "Merge-script changes did not relink the addon: $config"
+        }
+        Start-Sleep -Milliseconds 1100
+        '{"documents":{"producer/updated.cpp":"https://example.test/conflicting.cpp"}}' |
+            Set-Content $consumerMap
         Invoke-CMake @('--build', $build, '--config', $config) 'Conflicting SourceLink'
     }
     Invoke-CMake ($argsBase + @('-B', "$fixture\bad-source", '-DGODOTCPP_TARGET=template_debug',
