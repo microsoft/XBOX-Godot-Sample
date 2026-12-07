@@ -179,11 +179,12 @@ project's `addons/` folder (or extract the zip there).
 The package build:
 
 - Outputs each addon's DLLs and PDBs into `addons/<addon>/bin/`
-- Copies the runtime dependency DLLs (`libHttpClient.dll`,
-  `Microsoft.XBOX.Services.C.Thunks.dll` for Release or
-  `Microsoft.XBOX.Services.C.Thunks.Debug.dll` for Debug, `PlayFabCore.dll`,
+- Copies runtime dependency DLLs (`libHttpClient.dll`, `XCurl.dll`,
+  `GameChat2.dll`, `PlayFabCore.dll`,
   `PlayFabServices.dll`, `PlayFabGameSave.dll`, `PlayFabMultiplayer.dll`,
   `Party.dll`) into the same `bin/` folder so they ship side-by-side
+- Uses static XSAPI linkage in `godot_gdk`; XSAPI Thunks DLLs are not required
+  or included
 - Syncs the addon directories into every sample project under `sample/`
 
 If you only need one addon during development, use the targeted presets
@@ -211,8 +212,8 @@ your_project/
         │   ├── godot_gdk.windows.debug.x86_64.dll
         │   ├── godot_gdk.windows.release.x86_64.dll
         │   ├── libHttpClient.dll
-        │   ├── Microsoft.XBOX.Services.C.Thunks.Debug.dll
-        │   └── Microsoft.XBOX.Services.C.Thunks.dll
+        │   ├── XCurl.dll
+        │   └── GameChat2.dll
         ├── doc_classes/               # in-editor F1 documentation
         ├── editor/                    # editor plugin scripts
         ├── runtime/                   # XboxBootstrap autoload
@@ -594,6 +595,98 @@ The build:
 - Outputs addon DLLs to `addons/<addon>/bin/`
 - Copies built DLLs and runtime dependencies into each sample's `addons/<addon>/bin/`
 - Syncs addon metadata, editor scripts, GUT, and shared test support into the sample projects
+
+### Optional MSVC build hardening
+
+`GODOT_MSVC_HARDENING` defaults to `OFF`. When enabled, it applies `/sdl`
+and CFG to source-built godot-cpp and the addons. Addon DLLs use CET.
+Release also uses `/guard:cast`, `/Qspectre`, matching x64 Spectre runtime
+libraries, IPO, string pooling, full PDBs, and link reference elimination
+and folding. Vendor libraries are unchanged.
+
+Use a compiler that supports these flags and a compatible godot-cpp source
+or package. The pinned public godot-cpp currently has a generated
+signed-minimum constant that fails with C4146 under `/sdl`. See
+[Hardening build failures](troubleshooting.md#hardening-build-failures).
+Default builds do not enable these flags or require Spectre libraries.
+
+```powershell
+cmake --preset default -B build\hardened-debug -DGODOT_MSVC_HARDENING=ON
+cmake --build build\hardened-debug --config Debug
+cmake --preset default-release -B build\hardened-release -DGODOT_MSVC_HARDENING=ON
+cmake --build build\hardened-release --config Release
+```
+
+`GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION` defaults to `OFF`. The
+`debug-analysis` preset enables it with hardening. It requires source-built
+`template_debug`. It adds Debug IPO, pooling, and link optimization.
+Outputs use `build\debug-analysis\analysis\<addon>\bin` and
+`debug-analysis` DLL names. They do not replace normal sample or test DLLs.
+GameInput remains enabled.
+
+`GODOT_MSVC_SOURCELINK_FILE` defaults to an empty path. To include source
+locations in PDBs, supply an existing SourceLink JSON file with a `documents`
+map. There is no default source URL. Package mode requires a consumer map
+and merges it with the producer map. Conflicting mappings cause a failure.
+
+### Optional godot-cpp package mode
+
+`GODOT_PRIVATE_CPP_ROOT` defaults to an empty path. The default builds the
+godot-cpp submodule. A nonempty path selects a trusted package already on disk.
+It does not download a package or connect to a feed.
+
+The package root must contain `SHA256SUMS.txt` and
+`Debug\lib\cmake\GodotCpp\GodotCppConfig.cmake` or its `Release` counterpart.
+Each checksum record has a lowercase SHA-256, two spaces, and a relative
+file path. Checksums detect changed files; they do not authenticate the
+manifest or package source. CMake package files execute code. Use a trusted
+package and obtain expected identities from its trusted producer record.
+
+Supply all four `GODOTCPP_EXPECTED_SOURCE`, `GODOTCPP_EXPECTED_API`,
+`GODOTCPP_EXPECTED_INTERFACE`, and `GODOTCPP_EXPECTED_MITIGATION` values.
+Their defaults are empty. The package config must reject mismatched source,
+API, interface, mitigation, compiler, toolset, SDK, architecture, runtime,
+precision, and target identities. The public consumer passes these opaque
+values through; it does not supply private hashes or a mitigation policy.
+
+The package must export `godot::cpp` and
+`godot_cpp_apply_link_policy(target)`. This function must generate
+`<target>-godot-cpp-sourcelink.json` in the target's CMake binary directory.
+It applies the producer's required link policy even when
+`GODOT_MSVC_HARDENING` is OFF. Only Debug and Release are supported, in
+separate build trees. Debug maps to Debug and Release maps to Release on
+`godot::cpp`; vendor target mappings are unchanged.
+
+```powershell
+cmake --preset default -B build\package-debug `
+  -DGODOT_PRIVATE_CPP_ROOT="C:\packages\godot-cpp" `
+  "-DGODOTCPP_EXPECTED_SOURCE=$sourceIdentity" `
+  "-DGODOTCPP_EXPECTED_API=$apiIdentity" `
+  "-DGODOTCPP_EXPECTED_INTERFACE=$interfaceIdentity" `
+  "-DGODOTCPP_EXPECTED_MITIGATION=$mitigationIdentity" `
+  -DGODOT_MSVC_SOURCELINK_FILE="C:\maps\consumer.json"
+cmake --build build\package-debug --config Debug
+```
+
+Select the producer's compiler, toolset, and SDK in a local user preset or
+with CMake arguments. Use `default-release` and a separate binary directory
+for the Release package. Keep the source submodule for addon documentation
+generation; package mode does not compile it.
+
+The generic helpers under `tools\ci` can also run separately:
+
+- `verify_private_cpp.ps1 -Root <path>` checks a package checksum manifest.
+- `merge_sourcelink.ps1 -Producer <map> -Consumer <map> -Destination <map>`
+  merges HTTPS source mappings.
+- `install_spectre_libraries.ps1 -InstallationPath <VS path> -ToolsetVersion <version>`
+  verifies matching libraries without changing the machine. Add `-Install`
+  to request Visual Studio Installer to install the latest Spectre component.
+  For an older selected toolset, install its matching component manually.
+  The script rejects missing libraries and restart-required results.
+- `stage_vcpkg_nuget_metadata.ps1 -VcpkgRoot <path> -InstalledDirectories <paths> -Destination <new path>`
+  stages original GDK Core and Windows NuGet metadata for component inventory.
+  The source metadata must remain in the vcpkg build trees. It does not change
+  GameInput, other dependencies, or vcpkg SBOMs.
 
 ### Selective builds
 

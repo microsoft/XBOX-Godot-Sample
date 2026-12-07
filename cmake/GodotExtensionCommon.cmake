@@ -2,12 +2,34 @@ include_guard(GLOBAL)
 
 include(CMakeParseArguments)
 
+function(godot_configure_msvc_hardening target)
+    target_compile_options(${target} PRIVATE /sdl /guard:cf
+        "$<$<CONFIG:Release>:/guard:cast>" "$<$<CONFIG:Release>:/Zi>"
+        "$<$<CONFIG:Release>:/GF>" "$<$<CONFIG:Release>:/Qspectre>")
+    set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+    if(GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION)
+        target_compile_options(${target} PRIVATE "$<$<CONFIG:Debug>:/GF>")
+        set_property(TARGET ${target} PROPERTY INTERPROCEDURAL_OPTIMIZATION_DEBUG TRUE)
+    endif()
+    get_filename_component(msvc_root "${CMAKE_CXX_COMPILER}/../../../.." ABSOLUTE)
+    set(spectre_lib_dir "${msvc_root}/lib/spectre/x64")
+    foreach(library msvcrt msvcprt vcruntime)
+        if(NOT EXISTS "${spectre_lib_dir}/${library}.lib")
+            message(FATAL_ERROR "Matching MSVC x64 Spectre library missing: ${spectre_lib_dir}/${library}.lib")
+        endif()
+    endforeach()
+    target_link_directories(${target} BEFORE PRIVATE "$<$<CONFIG:Release>:${spectre_lib_dir}>")
+endfunction()
+
 function(_godot_addon_get_paths addon_name addon_bin_out)
     if(NOT DEFINED GODOT_ADDONS_ROOT)
         message(FATAL_ERROR "The root superproject must define GODOT_ADDONS_ROOT before including GodotExtensionCommon.cmake.")
     endif()
 
     set(addon_bin "${GODOT_ADDONS_ROOT}/${addon_name}/bin")
+    if(GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION)
+        set(addon_bin "${CMAKE_BINARY_DIR}/analysis/${addon_name}/bin")
+    endif()
     set(${addon_bin_out} "${addon_bin}" PARENT_SCOPE)
 endfunction()
 
@@ -40,6 +62,50 @@ function(godot_addon_configure_target)
     _godot_addon_get_paths("${ARG_ADDON_NAME}" addon_bin)
     _godot_addon_get_project_dirs(project_dirs ${ARG_PROJECT_DIRS})
 
+    if(GODOT_MSVC_HARDENING)
+        godot_configure_msvc_hardening(${ARG_TARGET})
+        target_compile_options(${ARG_TARGET} PRIVATE /W4)
+        target_link_options(${ARG_TARGET} PRIVATE /GUARD:CF /CETCOMPAT
+            "$<$<CONFIG:Release>:/DEBUG:FULL>"
+            "$<$<CONFIG:Release>:/INCREMENTAL:NO>"
+            "$<$<CONFIG:Release>:/OPT:REF>"
+            "$<$<CONFIG:Release>:/OPT:ICF>")
+    endif()
+    if(GODOT_MSVC_SOURCELINK_FILE)
+        if(NOT EXISTS "${GODOT_MSVC_SOURCELINK_FILE}")
+            message(FATAL_ERROR "SourceLink file missing: ${GODOT_MSVC_SOURCELINK_FILE}")
+        endif()
+        target_compile_options(${ARG_TARGET} PRIVATE /Zi)
+        target_link_options(${ARG_TARGET} PRIVATE /DEBUG:FULL)
+    endif()
+    if(GODOT_PRIVATE_CPP_ROOT)
+        if(NOT GODOT_MSVC_SOURCELINK_FILE)
+            message(FATAL_ERROR "Package mode requires a consumer SourceLink map.")
+        endif()
+        godot_cpp_apply_link_policy(${ARG_TARGET})
+        get_target_property(link_options ${ARG_TARGET} LINK_OPTIONS)
+        list(FILTER link_options EXCLUDE REGEX "^/SOURCELINK:")
+        set_property(TARGET ${ARG_TARGET} PROPERTY LINK_OPTIONS "${link_options}")
+        set(merged_map "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}-merged-sourcelink.json")
+        set(producer_map "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}-godot-cpp-sourcelink.json")
+        set(merge_script "${CMAKE_SOURCE_DIR}/tools/ci/merge_sourcelink.ps1")
+        find_program(GODOT_PWSH pwsh REQUIRED)
+        add_custom_command(OUTPUT "${merged_map}"
+            COMMAND "${GODOT_PWSH}" -NoLogo -NoProfile -File
+                "${merge_script}"
+                -Producer "${producer_map}"
+                -Consumer "${GODOT_MSVC_SOURCELINK_FILE}" -Destination "${merged_map}"
+            DEPENDS "${producer_map}" "${GODOT_MSVC_SOURCELINK_FILE}" "${merge_script}"
+            VERBATIM)
+        set_source_files_properties("${merged_map}" PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
+        target_sources(${ARG_TARGET} PRIVATE "${merged_map}")
+        set_property(TARGET ${ARG_TARGET} APPEND PROPERTY LINK_DEPENDS
+            "${producer_map}" "${GODOT_MSVC_SOURCELINK_FILE}" "${merge_script}" "${merged_map}")
+        target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${merged_map}")
+    elseif(GODOT_MSVC_SOURCELINK_FILE)
+        target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${GODOT_MSVC_SOURCELINK_FILE}")
+    endif()
+
     set_target_properties(${ARG_TARGET} PROPERTIES
         OUTPUT_NAME                      "${ARG_ADDON_NAME}.windows.release.x86_64"
         OUTPUT_NAME_DEBUG                "${ARG_ADDON_NAME}.windows.debug.x86_64"
@@ -54,6 +120,16 @@ function(godot_addon_configure_target)
         PREFIX ""
         SUFFIX ".dll"
     )
+
+    if(GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION)
+        target_link_options(${ARG_TARGET} PRIVATE
+            "$<$<CONFIG:Debug>:/INCREMENTAL:NO>"
+            "$<$<CONFIG:Debug>:/OPT:REF>"
+            "$<$<CONFIG:Debug>:/OPT:ICF>")
+        set_target_properties(${ARG_TARGET} PROPERTIES
+            OUTPUT_NAME_DEBUG "${ARG_ADDON_NAME}.windows.debug-analysis.x86_64")
+        return()
+    endif()
 
     foreach(project_dir IN LISTS project_dirs)
         set(project_bin "${project_dir}/addons/${ARG_ADDON_NAME}/bin")
@@ -92,6 +168,9 @@ function(godot_addon_copy_runtime_files)
 
     _godot_addon_get_paths("${ARG_ADDON_NAME}" addon_bin)
     _godot_addon_get_project_dirs(project_dirs ${ARG_PROJECT_DIRS})
+    if(GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION)
+        set(project_dirs)
+    endif()
 
     set(copy_commands
         COMMAND ${CMAKE_COMMAND} -E make_directory "${addon_bin}"

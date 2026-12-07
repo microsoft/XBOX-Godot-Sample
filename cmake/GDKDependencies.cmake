@@ -7,7 +7,6 @@ include_guard(GLOBAL)
 #
 #   gdk_require_ms_gdk()                  -- Xbox::* + Xbox::PlayFab*
 #   gdk_require_gameinput()               -- Microsoft::GameInput
-#   gdk_xsapi_thunks_dlls(OUT_VAR)        -- runtime DLLs to deploy
 #
 # The `ms-gdk` dependency can be satisfied from either of two sources:
 #
@@ -393,9 +392,6 @@ function(_gdk_define_installed_targets WIN_ROOT)
         "${_inc}/XGameRuntime.h"
         "${_lib}/xgameruntime.lib"
         "${_xsapi_lib}"
-        "${_lib}/Microsoft.Xbox.Services.C.Thunks.lib"
-        "${_bin}/Microsoft.Xbox.Services.C.Thunks.dll"
-        "${_bin}/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
         "${_lib}/libHttpClient.lib"
         "${_bin}/libHttpClient.dll"
         "${_lib}/XCurl.lib"
@@ -706,39 +702,5 @@ function(gdk_require_gameinput)
         message(FATAL_ERROR
             "Invalid GAMEINPUT_SOURCE='${GAMEINPUT_SOURCE}'. "
             "Allowed values: vcpkg, nuget.")
-    endif()
-endfunction()
-
-# Absolute paths to the XSAPI Thunks DLLs that must be deployed alongside
-# the addon binaries. The Thunks DLLs are the XSAPI runtime bridge and
-# are not exposed as proper imported targets in either source.
-#
-# Usage:
-#   gdk_xsapi_thunks_dlls(OUT_VAR)
-#
-# Returns TWO paths in both modes -- the Release
-# `Microsoft.Xbox.Services.C.Thunks.dll` and the renamed Debug
-# `Microsoft.Xbox.Services.C.Thunks.Debug.dll`. Both ship in every config
-# because (a) CMAKE_MAP_IMPORTED_CONFIG_DEBUG=Release means the Debug
-# addon links Release `.lib` import entries which reference
-# `Microsoft.Xbox.Services.C.Thunks.dll`, and (b) XSAPI internals probe
-# for a `.Debug.dll` variant at runtime in Debug builds even though it
-# isn't a static import. Shipping both prevents a deterministic SIGSEGV
-# in xsapi teardown.
-function(gdk_xsapi_thunks_dlls OUT_VAR)
-    _gdk_resolve_dependency_source()
-    if(_GDK_RESOLVED_SOURCE STREQUAL "vcpkg")
-        if(NOT DEFINED VCPKG_INSTALLED_DIR)
-            message(FATAL_ERROR "VCPKG_INSTALLED_DIR is not set; call gdk_require_ms_gdk() first.")
-        endif()
-        set(${OUT_VAR}
-            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/Microsoft.Xbox.Services.C.Thunks.dll"
-            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
-            PARENT_SCOPE)
-    else() # installed
-        set(${OUT_VAR}
-            "${_GDK_RESOLVED_WINDOWS_PATH}/bin/x64/Microsoft.Xbox.Services.C.Thunks.dll"
-            "${_GDK_RESOLVED_WINDOWS_PATH}/bin/x64/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
-            PARENT_SCOPE)
     endif()
 endfunction()
