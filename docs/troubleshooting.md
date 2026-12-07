@@ -2,6 +2,25 @@
 
 Common build and runtime issues for the XBOX Godot Sample addons.
 
+## Hardening build failures
+
+`GODOT_MSVC_HARDENING=ON` requires MSVC with CastGuard and IPO support and
+matching x64 Spectre runtime libraries. Install libraries for the selected
+toolset. Do not copy libraries from another toolset. The Spectre helper does
+not install anything unless you supply `-Install`.
+
+The pinned public godot-cpp generator emits a signed-minimum enum value as
+unary minus on an unsigned literal. `/sdl` makes warning C4146 an error.
+A hardened source build therefore fails until that generator defect is fixed
+in godot-cpp. This option does not suppress the error or change the submodule.
+Use a compatible, trusted godot-cpp package, or leave hardening OFF for the
+ordinary source build.
+
+Package configuration rejects missing expected identities, mismatched
+producer identities or ABI, failed checksums, and missing configuration
+libraries. Use the producer's exact compiler, toolset, SDK, and `/MD` runtime.
+Do not map a Debug package to Release to bypass a mismatch.
+
 ## Release build linked the debug godot-cpp
 
 **Symptom:**
@@ -75,31 +94,27 @@ Error: Error 126: The specified module could not be found.
 **Cause:** Error 126 means a **transitive dependency** of the DLL cannot be
 found — not the DLL itself.
 
-The Debug build of `godot_gdk` links against
-`Microsoft.Xbox.Services.C.Thunks.Debug.dll`, which depends on **debug C
-runtime** DLLs (`MSVCP140D.dll`, `VCRUNTIME140D.dll`, `ucrtbased.dll`). These
-debug CRT DLLs are only available when Visual Studio is installed.
+The Debug build of `godot_gdk` links XSAPI statically. It does not need either
+XSAPI Thunks DLL or the debug C runtime DLLs that those Thunks require. Check
+that the GDK runtime files `libHttpClient.dll`, `XCurl.dll`, and `GameChat2.dll`
+are in the addon `bin/` directory, and that the Microsoft GDK is installed on
+the machine.
 
 **Dependency chain:**
 
 ```
 godot_gdk.windows.debug.x86_64.dll
-  → Microsoft.Xbox.Services.C.Thunks.Debug.dll     (in bin/)
-      → MSVCP140D.dll, VCRUNTIME140D.dll            (needs Visual Studio)
-      → libHttpClient.dll                            (in bin/)
+  → libHttpClient.dll   (in bin/)
+  → XCurl.dll           (in bin/)
+  → GameChat2.dll       (in bin/)
 ```
 
 **Fixes:**
 
-- **Install Visual Studio** (any edition — Community is free) on the machine
-  running the sample. The Godot editor always loads the `debug` variant of the
-  extension.
-- **Use a Release build** if Visual Studio cannot be installed. Release builds
-  use redistributable CRT DLLs (`MSVCP140.dll`) that are widely available.
-  Release has its own configure preset and build tree:
+- **Build and copy the addon runtime files** with the matching configuration.
+  The package helper does this for both configurations:
   ```powershell
-  cmake --preset default-release
-  cmake --build --preset release
+  .\tools\package_addons.ps1
   ```
 
 ## GDExtension dynamic library not found (packaged / exported build)

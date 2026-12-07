@@ -8,26 +8,31 @@ signing a user in — first into XBOX Live, then into PlayFab.
 For the full repo guide (building the addons from source, samples,
 deeper API notes), see [`docs/getting-started.md`](getting-started.md).
 
-## Addon layout
+## Addon packages
 
-After you've built the addons (see [Getting started](getting-started.md)),
-the staged drop-in layout is:
+`.\tools\package_addons.ps1` (see [Getting started](getting-started.md))
+creates three independent ZIPs. Extract the ones that you need into your
+project root, or install them from the Godot Asset Store. Each ZIP has
+only one `addons/<addon>/` directory. That directory contains the addon,
+`LICENSE`, this `GETTING_STARTED.md`, and, for the runtime addons, the
+supplied vendor notices in `THIRD_PARTY_NOTICES/`.
 
-```
-addons/
-  godot_gdk/             Microsoft GDK runtime + XBOX services
-  godot_playfab/         PlayFab runtime, sign-in, Game Saves, leaderboards, multiplayer
-  godot_gameinput/       GameInput controller integration (optional)
-  godot_gdk_editortools/   Editor-only: game config, sandbox, packaging, package manager
-```
+| ZIP | Contents |
+|---|---|
+| `godot-gdk-<version>-windows-x86_64.zip` | `godot_gdk`: Microsoft GDK runtime and XBOX services. Debug and Release native DLLs and their support DLLs. |
+| `godot-playfab-<version>-windows-x86_64.zip` | `godot_playfab`: PlayFab runtime, sign-in, Game Saves, leaderboards, multiplayer. Custom-ID sign-in works without `godot_gdk`. Xbox-backed sign-in also needs the GDK addon. |
+| `godot-gdk-editortools-<version>.zip` | `godot_gdk_editortools`: editor-only game config, sandbox, packaging, and package manager tools. Needs a local full Microsoft GDK installation. |
 
-Each addon is independent — copy in only the ones you need. Always copy
-the whole `addons/<addon>/` directory (including its `bin/` folder) into
-your Godot project's `addons/` directory.
+The packages do not include `godot_gameinput`. To use GameInput, build it
+from source and copy `addons/godot_gameinput/` without `src\`,
+`tests_support\`, and `CMakeLists.txt`.
 
-> ⚠️ **Copy from the packaged output, not a raw dev build.** Use the
-> consumer-ready layout produced by `.\tools\package_addons.ps1`
-> (`build\dist\godot-gdk-addons\addons\`). A raw in-tree `addons\<addon>\`
+When you install the GDK and PlayFab ZIPs together, use ZIPs from the same
+build. Their shared `libHttpClient.dll` and `XCurl.dll` must be identical.
+Do not replace a support DLL with a file from another SDK version.
+
+> ⚠️ **Copy from the packaged output, not a raw dev build.** A raw
+> in-tree `addons\<addon>\`
 > from a `cmake --build` dev build also carries `src\`, `tests_support\`,
 > and `CMakeLists.txt`; the `tests_support\` scripts extend `GutTest` and
 > trigger `Could not find base class "GutTest"` parse errors in a project

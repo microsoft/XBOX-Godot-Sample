@@ -168,6 +168,16 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/pr_local_validation.test.ps1
 
+      - name: Build helper unit tests
+        shell: pwsh
+        run: ./tools/ci/tests/build_helpers.test.ps1
+
+      - name: Addon package unit tests
+        shell: pwsh
+        run: |
+          ./tools/ci/tests/package_addons.test.ps1
+          ./tools/ci/tests/addon_package_validation.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'
@@ -220,6 +230,12 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Static XSAPI configure checks
+        shell: pwsh
+        run: |
+          cmake -S .\tests\cmake\gdk_static_xsapi -B .\build\test-xsapi
+          if ($LASTEXITCODE -ne 0) { throw 'Static XSAPI configure check failed.' }
+
       - name: Build addons (branch GDK)
         id: build
         uses: ./.github/actions/build-addons
@@ -227,6 +243,13 @@ jobs:
           artifact_name: build-pr
           components: ${{ needs.scope.outputs.components }}
           doctest: ${{ needs.scope.outputs.doctest }}
+
+      - name: Native build policy tests
+        shell: pwsh
+        run: |
+          ./tools/ci/install_spectre_libraries.ps1 -VisualStudioVersion '[17.0,18.0)' -Install
+          ./tools/ci/tests/build_helpers.test.ps1
+          ./tools/ci/tests/build_policy.test.ps1
 
   # Offline (non-live) tier for the selected hosts on the DEFAULT Godot. The
   # parse gate already ran in its own job, so the orchestrator skips it here.

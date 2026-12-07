@@ -55,11 +55,13 @@ applyTo: "addons/godot_gdk/**, tests/godot/gdk/**, sample/tutorial_gdk/**, sampl
 
 Lessons that have cost rework in past sessions. Apply them as starting assumptions:
 
+- **XSAPI is static in both dependency sources.** Keep XSAPI state and handles inside `godot_gdk`. Do not deploy either XSAPI Thunks DLL or developer CRT DLLs. See `docs\gdk\build-and-loading.md`.
 - **`std::rbegin` / `std::rend` require `<iterator>` explicitly.** Do not rely on transitive includes — past PR review feedback has rejected this. Add `#include <iterator>` to any new `.cpp` that reverse-iterates a container.
 - **Platform availability gate is `defined(_GAMING_DESKTOP)`, not `HC_PLATFORM`.** `_GAMING_DESKTOP` is set via `target_compile_definitions` in the addon CMake. The GDK headers do not provide `HC_PLATFORM`; do not introduce it.
 - **`GDK.initialize` rollback paths must call `m_package->shutdown()` before runtime shutdown.** Failures that occur after the package subsystem has been initialized leak package state otherwise. Mirror the existing rollback pattern in `addons\godot_gdk\src\xbox.cpp` when adding new subsystems.
 - **`XboxSystem` metadata reads use `XGameGetXboxTitleId` and `XSystemGetXboxLiveSandboxId`.** SCID is returned from `XboxServices` cached state, not freshly looked up. Reuse the cached path when adding new Xbox-services-derived properties.
 - **`gdk/runtime/initialize_on_startup` is consumed by `gdk_bootstrap.gd`.** The bootstrap autoload reads this Project Setting to decide whether to call `GDK.initialize()` at startup. Do **not** remove the C++ registration of this setting in `register_types.cpp` — it is intentionally observable from script, and `test_core.gd` asserts on its registration.
+- **Initialization telemetry is shared with `godot_playfab` and is OFF by default.** Code lives in `addons\initialization_telemetry\`; `cmake\XboxTelemetry.cmake` owns `GODOT_ADDON_TELEMETRY` and `GODOT_ADDON_TELEMETRY_UPLOAD`. Keep the OFF path a no-op that needs no internal package, never import the telemetry client or `combase.dll` from the addon DLL (console load safety), never serialize title IDs under schema 1.0.0, and keep `_GRDK_EDITION` a metadata value, not a feature gate. Include Godot headers before `<windows.h>` in telemetry sources (macro collisions such as `CONNECT_DEFERRED`). See `spec\gdext-telemetry.md`.
 
 ## Public API Documentation Contract
 

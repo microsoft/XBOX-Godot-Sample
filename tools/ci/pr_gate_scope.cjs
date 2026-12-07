@@ -38,6 +38,7 @@ const DOCTEST_PRODUCTION_SOURCES = [
   'addons/godot_gdk/src/xbox_result_codes_internal',
   'addons/godot_playfab/src/playfab_result_codes_internal',
   'addons/godot_playfab/src/playfab_request_key',
+  'addons/initialization_telemetry/telemetry_event',
 ];
 
 // Production sources (and their headers) -> fuzz targets that compile them,
@@ -94,7 +95,7 @@ const PARSE_SCOPES = {
     'sample/tutorial_integrated_csharp/',
     'tests/godot/gdk/',
   ],
-  loadcheck: ['tools/ci/gdextension_load_check.gd'],
+  loadcheck: ['tools/ci/gdextension_load_check.gd', 'tools/ci/addon_package_load_check.gd'],
 };
 
 function emptySelection() {
@@ -204,12 +205,16 @@ const RULES = [
 
   // Repo-wide native build inputs: conservative full fan-out.
   {
-    name: 'shared initialization stubs',
+    name: 'initialization telemetry',
     kind: 'specific',
-    test: pre('addons/initialization_telemetry/'),
+    test: (p) =>
+      p.startsWith('addons/initialization_telemetry/') ||
+      p === 'cmake/XboxTelemetry.cmake' ||
+      p === 'tools/fetch_xbox_telemetry.ps1',
     apply: (sel) => {
       component(sel, 'gdk');
       component(sel, 'playfab');
+      sel.doctest = true;
     },
   },
   {
@@ -225,14 +230,31 @@ const RULES = [
       'cmake/GodotExtensionCommon.cmake',
       'cmake/AssertGodotCppConfig.cmake',
       'cmake/GodotCppConfigGuard.cmake',
+      'cmake/GodotCppPackage.cmake',
       'cmake/run_doc_source_generator.py',
+    ),
+    apply: full,
+  },
+  {
+    name: 'native build policy helpers',
+    kind: 'specific',
+    test: eq(
+      'tools/ci/install_spectre_libraries.ps1',
+      'tools/ci/merge_sourcelink.ps1',
+      'tools/ci/verify_private_cpp.ps1',
+      'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+      'tools/ci/tests/build_helpers.test.ps1',
+      'tools/ci/tests/build_policy.test.ps1',
     ),
     apply: full,
   },
   {
     name: 'GDK SDK version / dependency wiring',
     kind: 'specific',
-    test: eq('.github/gdk-versions.json', 'cmake/GDKDependencies.cmake'),
+    test: (p) =>
+      p === '.github/gdk-versions.json' ||
+      p === 'cmake/GDKDependencies.cmake' ||
+      p.startsWith('tests/cmake/gdk_static_xsapi/'),
     apply: (sel) => {
       component(sel, 'gdk');
       component(sel, 'playfab');
@@ -261,7 +283,9 @@ const RULES = [
     name: 'offline tier action / load check',
     kind: 'specific',
     test: (p) =>
-      p.startsWith('.github/actions/run-offline-tier/') || p === 'tools/ci/gdextension_load_check.gd',
+      p.startsWith('.github/actions/run-offline-tier/') ||
+      p === 'tools/ci/gdextension_load_check.gd' ||
+      p === 'tools/ci/addon_package_load_check.gd',
     apply: (sel) => {
       allHosts(sel);
       parse(sel, 'loadcheck');
@@ -448,6 +472,7 @@ const RULES = [
       p === 'tests/cpp/main.cpp' ||
       p.startsWith('tests/cpp/result_codes/') ||
       p.startsWith('tests/cpp/request_key/') ||
+      p.startsWith('tests/cpp/telemetry/') ||
       p.startsWith('tests/cpp/third_party/'),
     apply: (sel) => {
       sel.doctest = true;
@@ -557,6 +582,12 @@ const RULES = [
     test: eq(
       'tools/build_addons.ps1',
       'tools/package_addons.ps1',
+      // Package checks: the offline contract tests run in the always-on
+      // ci-lint job; the real-engine package check is a local tool.
+      'tools/test_addon_packages.ps1',
+      'tools/ci/AddonPackageValidation.psm1',
+      'tools/ci/tests/package_addons.test.ps1',
+      'tools/ci/tests/addon_package_validation.test.ps1',
       'tools/export_samples.ps1',
       'tools/clean_repo.ps1',
       'tools/migrate_gdk_to_xbox.ps1',

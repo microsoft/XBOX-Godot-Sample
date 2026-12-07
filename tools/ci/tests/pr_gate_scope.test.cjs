@@ -24,6 +24,24 @@ function assertNoNative(r) {
 
 // ── Routing table ───────────────────────────────────────────────────────────
 
+test('shared build policy and helper tests select all native owners', () => {
+  for (const p of [
+    'cmake/GodotCppPackage.cmake',
+    'tools/ci/install_spectre_libraries.ps1',
+    'tools/ci/merge_sourcelink.ps1',
+    'tools/ci/verify_private_cpp.ps1',
+    'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+    'tools/ci/tests/build_helpers.test.ps1',
+    'tools/ci/tests/build_policy.test.ps1',
+  ]) {
+    const r = classify(p);
+    assert.equal(r.full, true, p);
+    assert.equal(r.native, true, p);
+    assert.deepEqual(r.components, ['gdk', 'playfab', 'gameinput'], p);
+    assert.deepEqual(r.fallback, [], p);
+  }
+});
+
 test('docs-only change selects no expensive gates', () => {
   const r = classify('docs/ci/pr-gates.md', 'README.md', 'spec/gdext-gdk.md', '.github/copilot-instructions.md');
   assert.equal(r.full, false);
@@ -53,6 +71,14 @@ test('PlayFab change selects only PlayFab', () => {
   assert.ok(!r.parse.paths.includes('tests/godot/gdk/'));
 });
 
+test('static XSAPI resolver fixture selects both SDK consumers', () => {
+  const r = classify('tests/cmake/gdk_static_xsapi/CMakeLists.txt');
+  assert.deepEqual(r.components, ['gdk', 'playfab']);
+  assert.equal(r.native, true);
+  assert.equal(r.full, false);
+  assert.deepEqual(r.fallback, []);
+});
+
 test('GameInput change selects only GameInput', () => {
   const r = classify('addons/godot_gameinput/src/gameinput_device.cpp', 'sample/tutorial_gameinput/main.gd');
   assert.deepEqual(r.components, ['gameinput']);
@@ -60,11 +86,17 @@ test('GameInput change selects only GameInput', () => {
   assert.deepEqual(r.parse.paths, scope.PARSE_SCOPES.gameinput.slice().sort());
 });
 
-test('shared initialization stubs select both owners without native tests', () => {
-  for (const file of ['godot_telemetry.h', 'godot_telemetry.cpp']) {
-    const r = classify(`addons/initialization_telemetry/${file}`);
+test('initialization telemetry inputs select both owners and doctest', () => {
+  for (const file of [
+    'addons/initialization_telemetry/godot_telemetry.cpp',
+    'addons/initialization_telemetry/telemetry_event.h',
+    'addons/initialization_telemetry/telemetry_transport.cpp',
+    'cmake/XboxTelemetry.cmake',
+    'tools/fetch_xbox_telemetry.ps1',
+  ]) {
+    const r = classify(file);
     assert.deepEqual(r.components, ['gdk', 'playfab']);
-    assert.equal(r.doctest, false);
+    assert.equal(r.doctest, true);
     assert.equal(r.full, false);
     assert.equal(r.editortools, false);
     assert.deepEqual(r.fuzz_targets, []);
@@ -171,6 +203,11 @@ test('C++ test inputs select only doctest/fuzz work', () => {
   assert.deepEqual(dt.components, []);
   assert.deepEqual(dt.fuzz_targets, []);
 
+  const tele = classify('tests/cpp/telemetry/test_telemetry_event.cpp');
+  assert.equal(tele.doctest, true);
+  assert.deepEqual(tele.components, []);
+  assert.deepEqual(tele.fallback, []);
+
   const corpus = classify('tests/cpp/fuzz/corpus/playfab_fuzz_party_codec/seed1');
   assert.equal(corpus.doctest, false);
   assert.deepEqual(corpus.fuzz_targets, ['playfab_fuzz_party_codec']);
@@ -221,6 +258,12 @@ test('CI inputs fan out to their consumers', () => {
   assert.deepEqual(offline.components, ['gdk', 'playfab', 'gameinput']);
   assert.equal(offline.editortools, false);
 
+  const packageLoad = classify('tools/ci/addon_package_load_check.gd');
+  assert.deepEqual(packageLoad.components, ['gdk', 'playfab', 'gameinput']);
+  assert.equal(packageLoad.parse.enabled, true);
+  assert.ok(packageLoad.parse.paths.includes('tools/ci/addon_package_load_check.gd'));
+  assert.deepEqual(packageLoad.fallback, []);
+
   const parse = classify('tools/check_gd_scripts_headless.ps1');
   assertNoNative(parse);
   assert.equal(parse.parse.full, true);
@@ -262,6 +305,22 @@ test('PR-local live validation tooling never runs in CI', () => {
   assert.equal(local.gdk_watch, false);
   assert.equal(local.triage, false);
   assert.deepEqual(local.fallback, []);
+});
+
+test('addon packaging tools select only the always-on CI lint', () => {
+  // ci-lint runs the offline package contract tests; the real-engine package
+  // check runs on a developer machine with a supplied Godot.
+  const packaging = classify(
+    'tools/package_addons.ps1',
+    'tools/test_addon_packages.ps1',
+    'tools/ci/AddonPackageValidation.psm1',
+    'tools/ci/tests/package_addons.test.ps1',
+    'tools/ci/tests/addon_package_validation.test.ps1',
+  );
+  assert.equal(packaging.full, false);
+  assertNoNative(packaging);
+  assert.equal(packaging.parse.enabled, false);
+  assert.deepEqual(packaging.fallback, []);
 });
 
 test('core gate wiring and shared native inputs select everything', () => {

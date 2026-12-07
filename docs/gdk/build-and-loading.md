@@ -129,10 +129,10 @@ That target currently:
 3. links against:
    - `godot::cpp`
    - `Xbox::GameRuntime`
-   - `Xbox::XSAPI` (XSAPI thunks)
+   - `Xbox::XSAPI` (static XSAPI)
    - `Xbox::HTTPClient` (libHttpClient)
-4. copies runtime DLL dependencies (libHttpClient, the per-config XSAPI
-   Thunks DLL, and XCurl) into the addon output via `$<TARGET_FILE:...>`
+4. copies runtime DLL dependencies (libHttpClient, GameChat2,
+   and XCurl) into the addon output via `$<TARGET_FILE:...>`
    genexps so the addon-local `bin/` is self-contained
 5. syncs addon metadata, the runtime bootstrap, and editor scripts into the sample projects listed by the root CMake configuration
 
@@ -150,6 +150,33 @@ Every branch requires one GDK family. The vcpkg preset checks the restored
 `_GRDK_EDITION`; the installed-GDK preset selects the newest installed update
 in the branch family. A family mismatch stops the build. Use `main` for the
 newest GDK family, or the matching `release/<YYMM>` branch for another family.
+
+### XSAPI linkage and redistribution
+
+Both dependency sources link the static release XSAPI library. The October
+2025 GDK ships only the v142 variant, `Microsoft.Xbox.Services.142.C.lib`.
+The installed-GDK resolver also accepts a v143 variant. Debug addon builds
+also use the release SDK library and release CRT. XSAPI state and handles stay inside the
+GDK addon; they do not cross into PlayFab or another addon DLL.
+
+Neither `Microsoft.Xbox.Services.C.Thunks.dll` nor its `.Debug.dll` sibling
+is required by this linkage. Microsoft documents static and dynamic XSAPI
+as separate choices in
+[Custom engine integration for PC](https://learn.microsoft.com/en-us/gaming/gdk/docs/gdk-dev/pc-dev/tutorials/get-started-with-custom-engine/gc-get-started-with-custom-engine-pc?view=gdk-2510).
+Only dynamic XSAPI uses the Thunks import library and DLL. Do not copy
+developer CRT DLLs or require Visual Studio on customer machines.
+
+The previous requirement to deploy both Thunks DLLs was not supported by the
+actual link inputs. An isolated static-XSAPI check completed three
+initialize/cleanup cycles with neither DLL present or loaded. The Debug
+Thunks DLL from `ms-gdk` 2604.4.7897 imports developer CRT DLLs; removing the
+unused DLL removes that redistribution blocker without changing XSAPI linkage.
+
+The installed-target regression fixture has no Thunks files. Run it with:
+
+```powershell
+cmake -S .\tests\cmake\gdk_static_xsapi -B .\build\test-xsapi
+```
 
 > **Note:** vcpkg only provides the build-time dependencies. Consumers who
 > want to **run** `makepkg.exe`, `wdapp.exe`, or the Game Config Editor

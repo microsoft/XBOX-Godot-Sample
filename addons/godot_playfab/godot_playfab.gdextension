@@ -7,3 +7,24 @@ compatibility_minimum = "4.5"
 
 windows.debug.x86_64 = "res://addons/godot_playfab/bin/godot_playfab.windows.debug.x86_64.dll"
 windows.release.x86_64 = "res://addons/godot_playfab/bin/godot_playfab.windows.release.x86_64.dll"
+
+[dependencies]
+
+windows.debug = {
+"res://addons/godot_playfab/bin/libHttpClient.dll" : "",
+"res://addons/godot_playfab/bin/XCurl.dll" : "",
+"res://addons/godot_playfab/bin/Party.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabCore.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabGameSave.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabMultiplayer.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabServices.dll" : ""
+}
+windows.release = {
+"res://addons/godot_playfab/bin/libHttpClient.dll" : "",
+"res://addons/godot_playfab/bin/XCurl.dll" : "",
+"res://addons/godot_playfab/bin/Party.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabCore.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabGameSave.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabMultiplayer.dll" : "",
+"res://addons/godot_playfab/bin/PlayFabServices.dll" : ""
+}

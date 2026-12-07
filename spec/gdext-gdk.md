@@ -8,6 +8,12 @@ This document defines a **GDScript-first** plan for the `godot_gdk` Godot GDExte
 
 The core architectural rule is: **C++ is internal; GDScript is the primary public surface**. Xbox Services wrappers are scoped to the public `xsapi-c` headers and are exposed as service namespaces under the single `GDK` singleton.
 
+Both vcpkg and installed-GDK builds link release XSAPI statically inside
+`godot_gdk`. XSAPI handles remain inside that DLL. No XSAPI Thunks DLL is
+required or deployed, including for Debug addon builds. See
+[`build-and-loading.md`](../docs/gdk/build-and-loading.md#xsapi-linkage-and-redistribution)
+for the linkage evidence.
+
 ## Design goals
 
 1. **GDScript-first API**: snake_case methods, signals, Godot types, no raw native handles.
@@ -31,7 +37,7 @@ The core architectural rule is: **C++ is internal; GDScript is the primary publi
 | Multiplayer activity | Implemented and capped | `GDK.multiplayer_activity` is the only multiplayer-related Xbox Services surface |
 | Stats | Implemented | `GDK.stats` wraps `title_managed_statistics_c.h` and `user_statistics_c.h` for single/multiple-stat reads, staged merge writes plus replace-all/delete writes, tracking, and cache access |
 | Leaderboards | Implemented | `GDK.leaderboards` wraps read-only `leaderboard_c.h` queries and pagination |
-| Privacy | Implemented | `GDK.privacy` wraps `privacy_c.h` permission checks and avoid/mute list reads; list-change handlers are not exported by the public XSAPI thunk libraries used by the addon |
+| Privacy | Implemented | `GDK.privacy` wraps `privacy_c.h` permission checks and avoid/mute list reads; list-change handlers remain outside the supported wrapper surface |
 | Profile | Implemented | `GDK.profile` wraps `profile_c.h` profile lookup APIs |
 | String verification | Implemented | `GDK.string_verify` wraps `string_verify_c.h` text verification APIs |
 | Title Storage | Implemented | `GDK.title_storage` wraps `title_storage_c.h`; do not confuse with PlayFab Game Saves or `XGameSaveFiles` |
@@ -90,7 +96,7 @@ Do not expose wrappers for:
 - `game_invite_c.h` legacy/deprecated invite APIs
 - `events_c.h` Xbox Services configuration/tuning APIs (`XblEventsSet*`); the per-title in-game event *writer* is wrapped instead via `GDK.events` → `XGameEventWrite` (`XGameEvent.h`). `XblEventsWriteInGameEvent` is an alternate write path and remains unwrapped in favor of the primary `XGameEventWrite`
 - generic public `notification_c.h` subscription wrappers; use notification/RTA plumbing internally only if a wrapped service requires it
-- `XblPrivacyAddMuteListChangedHandler`, `XblPrivacyRemoveMuteListChangedHandler`, `XblPrivacyAddBlockListChangedHandler`, and `XblPrivacyRemoveBlockListChangedHandler` while the addon links against `Microsoft.Xbox.Services.C.Thunks`; these header-declared APIs are not exported by the public thunk libraries
+- `XblPrivacyAddMuteListChangedHandler`, `XblPrivacyRemoveMuteListChangedHandler`, `XblPrivacyAddBlockListChangedHandler`, and `XblPrivacyRemoveBlockListChangedHandler`; static XSAPI linkage does not expand this deliberately excluded public wrapper surface
 - deprecated social, presence, and statistics subscription APIs
 - direct `XblSocialGetSocialRelationshipsAsync` relationship paging; the public social graph remains Social Manager-backed
 
@@ -1386,6 +1392,13 @@ gated by per-service enable flags.
 3. **Soft-fail outside supported runtimes**
    - editor should still load docs/classes
    - runtime-only methods return unavailable errors instead of crashing
+
+4. **Initialization telemetry is a build option**
+   - `GODOT_ADDON_TELEMETRY` (default OFF) compiles the shared
+     `addons/initialization_telemetry/` event code; OFF builds contain only
+     no-op hooks
+   - see [`gdext-telemetry.md`](gdext-telemetry.md) for the event, the
+     eligibility rules, and the `GODOT_ADDON_SUPPRESS_TELEMETRY` opt-out
 
 ## Rollout
 
