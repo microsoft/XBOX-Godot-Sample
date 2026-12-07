@@ -7,7 +7,8 @@ namespace initialization_telemetry {
 
 void initialize();
 void shutdown();
-void record_initialized(bool p_with_options, const godot::String &p_config_path);
+void record_initialized(bool p_with_options, const godot::String &p_config_path,
+        const godot::String &p_playfab_title_id = godot::String());
 
 } // namespace initialization_telemetry
 

@@ -212,7 +212,7 @@ Ref<PlayFabResult> PlayFab::initialize() {
     }
 
     initialization_telemetry::record_initialized(!m_runtime->get_game_config_path().is_empty(),
-            m_runtime->get_game_config_path());
+            m_runtime->get_game_config_path(), m_runtime->get_title_id());
     emit_signal("initialized");
     return PlayFabResult::ok_result();
 }
