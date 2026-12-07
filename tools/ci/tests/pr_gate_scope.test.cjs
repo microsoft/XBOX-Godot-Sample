@@ -71,6 +71,14 @@ test('PlayFab change selects only PlayFab', () => {
   assert.ok(!r.parse.paths.includes('tests/godot/gdk/'));
 });
 
+test('static XSAPI resolver fixture selects both SDK consumers', () => {
+  const r = classify('tests/cmake/gdk_static_xsapi/CMakeLists.txt');
+  assert.deepEqual(r.components, ['gdk', 'playfab']);
+  assert.equal(r.native, true);
+  assert.equal(r.full, false);
+  assert.deepEqual(r.fallback, []);
+});
+
 test('GameInput change selects only GameInput', () => {
   const r = classify('addons/godot_gameinput/src/gameinput_device.cpp', 'sample/tutorial_gameinput/main.gd');
   assert.deepEqual(r.components, ['gameinput']);
