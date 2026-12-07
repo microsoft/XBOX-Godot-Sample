@@ -96,10 +96,6 @@ struct InitializationMetadata {
     std::string engine_version;
     std::string gaming_runtime_version;
     std::string gdk_build_sdk_version;
-    // Collected locally only. The SdkComponentInitialized 1.0.0 schema has no title fields,
-    // so they are not serialized.
-    std::string xbox_title_id;
-    std::string playfab_title_id;
 };
 
 // Serializes the SdkComponentInitialized 1.0.0 payload. Returns nothing for an ineligible
