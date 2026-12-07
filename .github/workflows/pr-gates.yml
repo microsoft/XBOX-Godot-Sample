@@ -224,6 +224,12 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
+      - name: Static XSAPI configure checks
+        shell: pwsh
+        run: |
+          cmake -S .\tests\cmake\gdk_static_xsapi -B .\build\test-xsapi
+          if ($LASTEXITCODE -ne 0) { throw 'Static XSAPI configure check failed.' }
+
       - name: Build addons (branch GDK)
         id: build
         uses: ./.github/actions/build-addons

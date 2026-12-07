@@ -27,6 +27,12 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 - Use an SDL-safe bounded SCID copy for leaderboard queries. Truncation,
   zero-padding, and termination are unchanged.
 
+### Removed
+
+- `godot_gdk` no longer deploys `Microsoft.Xbox.Services.C.Thunks.dll` or
+  `Microsoft.Xbox.Services.C.Thunks.Debug.dll`. XSAPI is linked statically, so
+  neither DLL is used. `tools\package_addons.ps1` excludes them.
+
 ## [2604.5.0]
 
 ### Changed — BREAKING
