@@ -134,6 +134,24 @@
             }
         },
         {
+            "name": "official",
+            "displayName": "Official addon package with initialization telemetry (Debug; requires Microsoft.Xbox.Telemetry)",
+            "inherits": "addon-package",
+            "binaryDir": "${sourceDir}/build/official",
+            "cacheVariables": {
+                "GODOT_ADDON_TELEMETRY": "ON"
+            }
+        },
+        {
+            "name": "official-release",
+            "displayName": "Official addon package with initialization telemetry (Release; requires Microsoft.Xbox.Telemetry)",
+            "inherits": "addon-package-release",
+            "binaryDir": "${sourceDir}/build/official-release",
+            "cacheVariables": {
+                "GODOT_ADDON_TELEMETRY": "ON"
+            }
+        },
+        {
             "name": "installed-gdk",
             "displayName": "Current branch GDK on disk, Debug (no vcpkg required; GameInput via NuGet)",
             "inherits": "_base",
@@ -274,6 +292,28 @@
             "name": "release-addon-package",
             "displayName": "Release (drop-in addon package)",
             "configurePreset": "addon-package-release",
+            "configuration": "Release",
+            "targets": [
+                "godot_gdk",
+                "godot_playfab",
+                "godot_gameinput"
+            ]
+        },
+        {
+            "name": "debug-official",
+            "displayName": "Debug (official addon package with telemetry)",
+            "configurePreset": "official",
+            "configuration": "Debug",
+            "targets": [
+                "godot_gdk",
+                "godot_playfab",
+                "godot_gameinput"
+            ]
+        },
+        {
+            "name": "release-official",
+            "displayName": "Release (official addon package with telemetry)",
+            "configurePreset": "official-release",
             "configuration": "Release",
             "targets": [
                 "godot_gdk",

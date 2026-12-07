@@ -38,6 +38,7 @@ const DOCTEST_PRODUCTION_SOURCES = [
   'addons/godot_gdk/src/xbox_result_codes_internal',
   'addons/godot_playfab/src/playfab_result_codes_internal',
   'addons/godot_playfab/src/playfab_request_key',
+  'addons/initialization_telemetry/telemetry_event',
 ];
 
 // Production sources (and their headers) -> fuzz targets that compile them,
@@ -204,12 +205,16 @@ const RULES = [
 
   // Repo-wide native build inputs: conservative full fan-out.
   {
-    name: 'shared initialization stubs',
+    name: 'initialization telemetry',
     kind: 'specific',
-    test: pre('addons/initialization_telemetry/'),
+    test: (p) =>
+      p.startsWith('addons/initialization_telemetry/') ||
+      p === 'cmake/XboxTelemetry.cmake' ||
+      p === 'tools/fetch_xbox_telemetry.ps1',
     apply: (sel) => {
       component(sel, 'gdk');
       component(sel, 'playfab');
+      sel.doctest = true;
     },
   },
   {
@@ -448,6 +453,7 @@ const RULES = [
       p === 'tests/cpp/main.cpp' ||
       p.startsWith('tests/cpp/result_codes/') ||
       p.startsWith('tests/cpp/request_key/') ||
+      p.startsWith('tests/cpp/telemetry/') ||
       p.startsWith('tests/cpp/third_party/'),
     apply: (sel) => {
       sel.doctest = true;
