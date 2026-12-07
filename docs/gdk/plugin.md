@@ -48,6 +48,13 @@ This is the landing page for the `godot_gdk` docs set.
 - Server / admin / private Microsoft GDK surfaces remain out of scope for the public
   PC client wrappers.
 
+## Initialization telemetry
+
+Official builds can record a development-only event after each successful
+`GDK.initialize()`. Source builds with the default presets contain no telemetry
+code. Set `GODOT_ADDON_SUPPRESS_TELEMETRY` to any nonempty value to stop it. See
+[`initialization-telemetry.md`](../initialization-telemetry.md).
+
 ## Testing this addon
 
 `godot_gdk` is exercised by the `tests\godot\gdk\` host. Coverage lives under `tests\godot\gdk\tests\` and includes files such as `test_core.gd`, `test_users.gd`, `test_achievements.gd`, `test_presence.gd`, `test_social.gd`, `test_multiplayer_activity.gd`, `test_system.gd`, `test_result_helpers.gd`, and `test_embed_dispatch.gd`. Startup-only behavior is covered by `tests\godot\gdk\tests\bootstrap\run_*.gd`, and packaging/editor-helper logic is covered under `tests\godot\gdk\tests\editortools\`.

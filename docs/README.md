@@ -138,6 +138,13 @@ docs/
 
 - [**Troubleshooting**](troubleshooting.md) — common build, runtime, and test issues
 
+## Telemetry
+
+- [**Initialization telemetry**](initialization-telemetry.md) — the
+  development-only event in `godot_gdk` and `godot_playfab`, the data it
+  contains, the `GODOT_ADDON_SUPPRESS_TELEMETRY` opt-out, and the build
+  switches
+
 ## Repository automation
 
 - [**Issue triage (`/triage`)**](ci/issue-triage.md) — maintainer-triggered AI

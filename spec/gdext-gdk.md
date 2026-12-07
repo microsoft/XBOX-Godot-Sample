@@ -1387,6 +1387,13 @@ gated by per-service enable flags.
    - editor should still load docs/classes
    - runtime-only methods return unavailable errors instead of crashing
 
+4. **Initialization telemetry is a build option**
+   - `GODOT_ADDON_TELEMETRY` (default OFF) compiles the shared
+     `addons/initialization_telemetry/` event code; OFF builds contain only
+     no-op hooks
+   - see [`gdext-telemetry.md`](gdext-telemetry.md) for the event, the
+     eligibility rules, and the `GODOT_ADDON_SUPPRESS_TELEMETRY` opt-out
+
 ## Rollout
 
 | Step | Deliverable |
