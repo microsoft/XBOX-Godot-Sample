@@ -176,7 +176,7 @@ function Assert-GdkSdkIdentity {
     if ($Edition -ne [string]$Expected.Edition) {
         throw "The restored GDK edition '$Edition' does not match this branch's expected edition '$($Expected.Edition)'."
     }
-    if ($Package -ne [string]$Expected.Version) {
+    if (($Package -replace '#\d+$', '') -ne [string]$Expected.Version) {
         throw "The restored ms-gdk package '$Package' does not match this branch's expected version '$($Expected.Version)'."
     }
     return [pscustomobject]@{ Edition = $Edition; Package = $Package }
