@@ -19,7 +19,7 @@ foreach ($path in @($Producer, $Consumer)) {
             $url.Scheme -ne 'https' -or -not $url.Host) {
             throw "Invalid SourceLink URL for $key"
         }
-        if ($documents.ContainsKey($key) -and $documents[$key] -ne $value) {
+        if ($documents.ContainsKey($key) -and $documents[$key] -cne $value) {
             throw "Conflicting SourceLink mapping: $key"
         }
         $documents[$key] = $value

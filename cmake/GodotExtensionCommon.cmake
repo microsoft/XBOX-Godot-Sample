@@ -87,13 +87,18 @@ function(godot_addon_configure_target)
         list(FILTER link_options EXCLUDE REGEX "^/SOURCELINK:")
         set_property(TARGET ${ARG_TARGET} PROPERTY LINK_OPTIONS "${link_options}")
         set(merged_map "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}-merged-sourcelink.json")
+        set(producer_map "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}-godot-cpp-sourcelink.json")
+        set(merge_script "${CMAKE_SOURCE_DIR}/tools/ci/merge_sourcelink.ps1")
         find_program(GODOT_PWSH pwsh REQUIRED)
-        add_custom_command(TARGET ${ARG_TARGET} PRE_LINK
+        add_custom_command(OUTPUT "${merged_map}"
             COMMAND "${GODOT_PWSH}" -NoLogo -NoProfile -File
-                "${CMAKE_SOURCE_DIR}/tools/ci/merge_sourcelink.ps1"
-                -Producer "${CMAKE_CURRENT_BINARY_DIR}/${ARG_TARGET}-godot-cpp-sourcelink.json"
+                "${merge_script}"
+                -Producer "${producer_map}"
                 -Consumer "${GODOT_MSVC_SOURCELINK_FILE}" -Destination "${merged_map}"
+            DEPENDS "${producer_map}" "${GODOT_MSVC_SOURCELINK_FILE}" "${merge_script}"
             VERBATIM)
+        set_source_files_properties("${merged_map}" PROPERTIES GENERATED TRUE HEADER_FILE_ONLY TRUE)
+        target_sources(${ARG_TARGET} PRIVATE "${merged_map}")
         target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${merged_map}")
     elseif(GODOT_MSVC_SOURCELINK_FILE)
         target_link_options(${ARG_TARGET} PRIVATE "/SOURCELINK:${GODOT_MSVC_SOURCELINK_FILE}")

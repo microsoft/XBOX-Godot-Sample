@@ -45,7 +45,7 @@ foreach ($file in Get-ChildItem -LiteralPath $source -Filter '*.nuspec' -File -R
     if ($null -eq $idNode -or $null -eq $versionNode) { throw "NuGet identity missing: $($file.FullName)" }
     $id = $idNode.InnerText
     if (-not $packages.Contains($id)) { continue }
-    if ($versionNode.InnerText -ne $version) { throw "NuGet version mismatch: $id" }
+    if ($versionNode.InnerText -ne $version) { continue }
     $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     if ($metadata.ContainsKey($id) -and $metadata[$id].sha256 -ne $hash) {
         throw "Conflicting NuGet metadata: $id"

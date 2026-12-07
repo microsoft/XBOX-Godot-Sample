@@ -24,6 +24,11 @@ try {
     Assert-Rejected {
         & "$root\tools\ci\merge_sourcelink.ps1" -Producer $producer -Consumer $consumer -Destination $merged
     } 'Conflicting SourceLink'
+    '{"documents":{"producer/*":"https://example.test/Source/*"}}' | Set-Content $producer
+    '{"documents":{"producer/*":"https://example.test/source/*"}}' | Set-Content $consumer
+    Assert-Rejected {
+        & "$root\tools\ci\merge_sourcelink.ps1" -Producer $producer -Consumer $consumer -Destination $merged
+    } 'Conflicting SourceLink'
     '{"documents":{"consumer/*":"http://example.test/*"}}' | Set-Content $consumer
     Assert-Rejected {
         & "$root\tools\ci\merge_sourcelink.ps1" -Producer $producer -Consumer $consumer -Destination $merged
@@ -56,6 +61,8 @@ try {
     foreach ($id in @('Microsoft.GDK.Core', 'Microsoft.GDK.Windows')) {
         "<package><metadata><id>$id</id><version>1.2.3</version></metadata></package>" |
             Set-Content (Join-Path $metadata "$id.nuspec")
+        "<package><metadata><id>$id</id><version>1.0.0</version></metadata></package>" |
+            Set-Content (Join-Path $metadata "$id-older.nuspec")
     }
     $destination = Join-Path $fixture 'staged'
     & "$root\tools\ci\stage_vcpkg_nuget_metadata.ps1" -VcpkgRoot $fixture `

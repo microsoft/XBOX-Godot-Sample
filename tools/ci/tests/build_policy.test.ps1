@@ -86,7 +86,8 @@ endfunction()
     Get-ChildItem $package -File -Recurse | ForEach-Object {
         "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $([IO.Path]::GetRelativePath($package, $_.FullName))"
     } | Set-Content (Join-Path $package 'SHA256SUMS.txt')
-    '{"documents":{"consumer/*":"https://example.test/consumer/*"}}' | Set-Content (Join-Path $fixture 'consumer.json')
+    $consumerMap = Join-Path $fixture 'consumer.json'
+    '{"documents":{"consumer/*":"https://example.test/consumer/*"}}' | Set-Content $consumerMap
     $scidSource = Get-Content "$root\addons\godot_gdk\src\xbox_leaderboards.cpp" -Raw
     $copy = [regex]::Match($scidSource, 'const size_t scid_length = [^\r\n]+;\s*std::memcpy\([^\r\n]+;').Value
     if (-not $copy) { throw 'Production bounded SCID copy not found.' }
@@ -141,12 +142,13 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/flags-$<CONFIG>.txt"
     CONTENT "$<TARGET_GENEX_EVAL:addon,$<TARGET_PROPERTY:addon,COMPILE_OPTIONS>>")
 '@.Replace('@CMAKE_ROOT@', $cmakeRoot) | Set-Content (Join-Path $fixture 'CMakeLists.txt')
     $argsBase = @('-S', $fixture, '-G', 'Visual Studio 17 2022', '-A', 'x64',
-        "-DGODOT_PRIVATE_CPP_ROOT=$package", "-DGODOT_MSVC_SOURCELINK_FILE=$fixture\consumer.json",
+        "-DGODOT_PRIVATE_CPP_ROOT=$package", "-DGODOT_MSVC_SOURCELINK_FILE=$consumerMap",
         '-DGODOTCPP_EXPECTED_SOURCE=1111111111111111111111111111111111111111',
         '-DGODOTCPP_EXPECTED_API=2222222222222222222222222222222222222222222222222222222222222222',
         '-DGODOTCPP_EXPECTED_INTERFACE=3333333333333333333333333333333333333333333333333333333333333333',
         '-DGODOTCPP_EXPECTED_MITIGATION=sdl-cfg-spectre-castguard-ltcg-cet-sourcelink-v2')
     foreach ($config in @('Debug', 'Release')) {
+        '{"documents":{"consumer/*":"https://example.test/consumer/*"}}' | Set-Content $consumerMap
         $target = if ($config -eq 'Debug') { 'template_debug' } else { 'template_release' }
         $build = Join-Path $fixture "consumer-$config"
         Invoke-CMake ($argsBase + @('-B', $build, "-DGODOTCPP_TARGET=$target"))
@@ -155,6 +157,14 @@ file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/flags-$<CONFIG>.txt"
         if ($LASTEXITCODE -ne 0) { throw "SCID copy/native package check failed: $config" }
         $map = Get-Content "$build\addon-merged-sourcelink.json" -Raw | ConvertFrom-Json -AsHashtable
         if ($map.documents.Count -ne 2) { throw 'Package SourceLink merge lost sources.' }
+        '{"documents":{"consumer/updated.cpp":"https://example.test/updated.cpp"}}' | Set-Content $consumerMap
+        Invoke-CMake @('--build', $build, '--config', $config)
+        $map = Get-Content "$build\addon-merged-sourcelink.json" -Raw | ConvertFrom-Json -AsHashtable
+        if (-not $map.documents.Contains('consumer/updated.cpp')) {
+            throw "Consumer SourceLink changes did not regenerate and relink: $config"
+        }
+        '{"documents":{"producer/*":"https://example.test/conflicting/*"}}' | Set-Content $consumerMap
+        Invoke-CMake @('--build', $build, '--config', $config) 'Conflicting SourceLink'
     }
     Invoke-CMake ($argsBase + @('-B', "$fixture\bad-source", '-DGODOTCPP_TARGET=template_debug',
         '-DGODOTCPP_EXPECTED_SOURCE=wrong')) 'identity mismatch'
