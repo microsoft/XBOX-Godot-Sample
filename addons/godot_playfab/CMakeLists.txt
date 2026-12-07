@@ -1,5 +1,6 @@
 include(GodotExtensionCommon)
 include(GDKDependencies)
+include(XboxTelemetry)
 
 gdk_require_ms_gdk()
 
@@ -22,7 +23,6 @@ add_library(godot_playfab SHARED
     src/playfab_multiplayer.cpp
     src/playfab_party_codec.cpp
     src/playfab_party.cpp
-    ../initialization_telemetry/godot_telemetry.cpp
 )
 
 target_include_directories(godot_playfab PRIVATE
@@ -52,6 +52,12 @@ target_compile_definitions(godot_playfab PRIVATE
 )
 
 godot_addon_configure_target(
+    TARGET godot_playfab
+    ADDON_NAME godot_playfab
+    PROJECT_DIRS ${GODOT_PLAYFAB_PROJECT_DIRS}
+)
+
+initialization_telemetry_configure(
     TARGET godot_playfab
     ADDON_NAME godot_playfab
     PROJECT_DIRS ${GODOT_PLAYFAB_PROJECT_DIRS}
