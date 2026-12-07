@@ -251,7 +251,10 @@ const RULES = [
   {
     name: 'GDK SDK version / dependency wiring',
     kind: 'specific',
-    test: eq('.github/gdk-versions.json', 'cmake/GDKDependencies.cmake'),
+    test: (p) =>
+      p === '.github/gdk-versions.json' ||
+      p === 'cmake/GDKDependencies.cmake' ||
+      p.startsWith('tests/cmake/gdk_static_xsapi/'),
     apply: (sel) => {
       component(sel, 'gdk');
       component(sel, 'playfab');
