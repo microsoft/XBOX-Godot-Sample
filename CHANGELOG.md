@@ -8,6 +8,18 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in MSVC build hardening, isolated optimized Debug analysis, and
+  caller-pinned godot-cpp package consumption with exact configuration mapping.
+- Generic helpers for SourceLink maps, package checksums, Spectre libraries,
+  and GDK NuGet component metadata.
+
+### Fixed
+
+- Use an SDL-safe bounded SCID copy for leaderboard queries. Truncation,
+  zero-padding, and termination are unchanged.
+
 ## [2604.5.0]
 
 ### Changed — BREAKING

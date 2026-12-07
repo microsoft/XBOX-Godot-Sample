@@ -168,6 +168,17 @@
             }
         },
         {
+            "name": "debug-analysis",
+            "displayName": "Isolated optimized Debug analysis",
+            "inherits": "default",
+            "binaryDir": "${sourceDir}/build/debug-analysis",
+            "cacheVariables": {
+                "GODOT_MSVC_HARDENING": "ON",
+                "GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION": "ON",
+                "GODOT_PRIVATE_CPP_ROOT": ""
+            }
+        },
+        {
             "name": "_fuzz-base",
             "hidden": true,
             "generator": "Visual Studio 17 2022",
@@ -193,6 +204,11 @@
         }
     ],
     "buildPresets": [
+        {
+            "name": "debug-analysis",
+            "configurePreset": "debug-analysis",
+            "configuration": "Debug"
+        },
         {
             "name": "debug",
             "displayName": "Debug",
