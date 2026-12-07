@@ -177,9 +177,12 @@ ZIPs to `build\dist\`:
 - `godot-playfab-<version>-windows-x86_64.zip`
 - `godot-gdk-editortools-<version>.zip`
 
-`<version>` is `dev` unless you set `-Version`. Each ZIP has an `addons\`
-directory, `LICENSE`, and `GETTING_STARTED.md`. Extract the ZIPs that you
-need into your Godot project root.
+`<version>` is `dev` unless you set `-Version`. Each ZIP has only one
+`addons\<addon>\` directory, as the Godot Asset Store requires. That
+directory also contains `LICENSE`, `GETTING_STARTED.md`, and, for the
+runtime addons, the vendor notices in `THIRD_PARTY_NOTICES\`. Nothing is
+in the ZIP root. Extract the ZIPs that you need into your Godot project
+root.
 
 The packages contain only tracked runtime, editor, and `doc_classes`
 files plus an explicit list of DLLs for each addon:
@@ -190,7 +193,8 @@ files plus an explicit list of DLLs for each addon:
   `XCurl.dll`, `Party.dll`, `PlayFabCore.dll`, `PlayFabGameSave.dll`,
   `PlayFabMultiplayer.dll`, and `PlayFabServices.dll`.
 
-The packager stops if a DLL is missing, if a shared DLL differs between
+The packager stops if a DLL is missing, if a library that a `.gdextension`
+file names is not in its package, if a shared DLL differs between
 the configurations or the addons, or if a build cache enables the PlayFab
 test hooks. Add `-IncludeDebugSymbols` to include the addon PDB files.
 

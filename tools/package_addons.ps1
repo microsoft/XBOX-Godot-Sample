@@ -266,14 +266,22 @@ try {
     foreach ($addon in $addons) {
         $stage = Join-Path $workRoot $addon
         Copy-SourcePayload $addon $stage
-        Copy-RequiredFile (Join-Path $repoRoot 'LICENSE') (Join-Path $stage 'LICENSE')
-        Copy-RequiredFile (Join-Path $repoRoot 'docs\addon-getting-started.md') (Join-Path $stage 'GETTING_STARTED.md')
+        # The Godot Asset Store requires one addons/<asset_name>/ folder per
+        # plug-in. Nothing goes in the ZIP root, so packages cannot collide.
         Copy-RequiredFile (Join-Path $repoRoot 'LICENSE') (Join-Path $stage "addons\$addon\LICENSE")
         Copy-RequiredFile (Join-Path $repoRoot 'docs\addon-getting-started.md') (Join-Path $stage "addons\$addon\GETTING_STARTED.md")
         if ($runtimeDlls.ContainsKey($addon)) {
             foreach ($name in $notices.Keys) {
-                Copy-RequiredFile $notices[$name] (Join-Path $stage "THIRD_PARTY_NOTICES\$name")
                 Copy-RequiredFile $notices[$name] (Join-Path $stage "addons\$addon\THIRD_PARTY_NOTICES\$name")
+            }
+            # The Asset Store rejects a package if a library in its .gdextension is missing.
+            foreach ($line in Get-Content -LiteralPath (Join-Path $stage "addons\$addon\$addon.gdextension")) {
+                if ($line -match '^\s*[^#;=]+=\s*"res://([^"]+)"') {
+                    $library = Join-Path $stage $Matches[1].Replace('/', [IO.Path]::DirectorySeparatorChar)
+                    if (-not (Test-Path -LiteralPath $library -PathType Leaf)) {
+                        throw "$addon.gdextension names a library that the package does not contain: res://$($Matches[1])"
+                    }
+                }
             }
         }
         $label = $addon.Replace('_', '-')
