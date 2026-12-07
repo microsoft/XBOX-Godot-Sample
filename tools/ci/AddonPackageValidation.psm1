@@ -10,6 +10,7 @@ function Test-AddonPackageEntries {
             $name = $entry.FullName.Replace('\', '/')
             $expectedPrefix = "addons/$Addon/"
             if ($name.StartsWith('/') -or $name -match '(^|/)\.\.(/|$)|:' -or
+                ($name -eq 'addons/' -and $entry.Name -ne '') -or
                 ($name -ne 'addons/' -and -not $name.StartsWith($expectedPrefix, [StringComparison]::Ordinal))) {
                 throw "Unexpected ZIP entry in ${Path}: $name"
             }

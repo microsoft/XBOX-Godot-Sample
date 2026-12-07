@@ -221,6 +221,10 @@ templates, run `tools\test_addon_packages.ps1`. It imports each package
 into a new project, checks that the extensions load, and exports and runs
 Debug and Release games.
 
+The GDExtension manifests list the Windows runtime DLL dependencies for
+each build configuration. Godot uses these paths to include support DLLs
+in Windows Desktop exports.
+
 A normal (non-package) build also:
 
 - Outputs each addon's DLLs and PDBs into `addons/<addon>/bin/`
