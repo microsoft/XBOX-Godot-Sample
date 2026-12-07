@@ -751,6 +751,25 @@ try {
         }
     }
 
+    $releaseGdk = Assert-GdkManifestRecord -Manifest ([pscustomobject]@{
+        family = '2510'
+        version = '2510.2.6247'
+        edition = '251002'
+        release = 'October 2025 Update 2'
+    })
+
+    Test-Case 'SDK identity accepts a port-version suffix and retains the full package version' {
+        $identity = Assert-GdkSdkIdentity -Edition '251002' -Package '2510.2.6247#1' -Expected $releaseGdk
+        Assert-Equal '251002' $identity.Edition 'The resolved edition should be returned.'
+        Assert-Equal '2510.2.6247#1' $identity.Package 'The port-version suffix must remain in the report.'
+    }
+
+    Test-Case 'SDK identity rejects another upstream version with a port-version suffix' {
+        Assert-Throws -MatchPattern "package '2510\.2\.6248#1' does not match" -Body {
+            Assert-GdkSdkIdentity -Edition '251002' -Package '2510.2.6248#1' -Expected $releaseGdk
+        }
+    }
+
     Test-Case 'run directory names are commit-scoped and reject non-SHA input' {
         $name = New-RunDirectoryName -PullRequest 202 -HeadSha ('a' * 40) -TimestampUtc ([datetime]::new(2026, 1, 2, 3, 4, 5, [DateTimeKind]::Utc))
         Assert-Equal 'pr-202-aaaaaaaaaaaa-20260102T030405Z' $name 'Unexpected run directory name.'
