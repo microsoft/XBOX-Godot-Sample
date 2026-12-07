@@ -14,7 +14,7 @@ event uses the shared GDK-middleware contract
 
 | Path | Role |
 | --- | --- |
-| `addons/initialization_telemetry/godot_telemetry.{h,cpp}` | Hooks that `register_types.cpp`, `xbox.cpp`, and `playfab.cpp` call: `initialize()`, `shutdown()`, `record_initialized(with_options, config_path)`. With `GODOT_ADDON_TELEMETRY=0` these are no-op functions. |
+| `addons/initialization_telemetry/godot_telemetry.{h,cpp}` | Hooks that `register_types.cpp`, `xbox.cpp`, and `playfab.cpp` call: `initialize()`, `shutdown()`, `record_initialized(with_options, config_path, playfab_title_id)`. With `GODOT_ADDON_TELEMETRY=0` these are no-op functions. |
 | `addons/initialization_telemetry/telemetry_event.{h,cpp}` | Pure logic without Godot: eligibility, process suppression, version checks, and the 1.0.0 JSON payload. The doctest suite in `tests/cpp/telemetry/` covers it. |
 | `addons/initialization_telemetry/telemetry_transport.{h,cpp}` | Upload only (`GODOT_ADDON_TELEMETRY_UPLOAD=1`). Loads `Microsoft.Xbox.Telemetry.dll` at run time and calls it through the raw WinRT ABI on one lazy MTA worker thread. |
 | `cmake/XboxTelemetry.cmake` | Options, package location, and `initialization_telemetry_configure()`. |
@@ -41,6 +41,9 @@ event uses the shared GDK-middleware contract
   the 1.0.0 schema defines.
 - **`_GRDK_EDITION` is metadata only.** It fills `gdkBuildSdkVersion`. It is
   not a feature gate.
+- **Title IDs are local only.** The addon collects the Xbox title ID and the
+  PlayFab title ID, but 1.0.0 has no fields for them. The serializer never
+  writes them, and logs show only whether each ID is present.
 - **Console load safety.** The addon DLLs do not import the telemetry client or
   `combase.dll`. The transport resolves them at run time. A build with
   telemetry ON adds only OneCore API-set imports
