@@ -76,13 +76,15 @@ endif()
 # PlayFab runtime DLLs. vcpkg's ms-gdk port installs the SAME PlayFab DLL bits
 # in both bin/ and debug/bin/ (the PF NuGet does not split Debug vs Release),
 # so `$<TARGET_FILE:Xbox::PlayFab*>` resolves to a single file regardless of
-# config. Behavior matches the previous hand-rolled deployment.
+# config. Services and Multiplayer also import XCurl, so the PlayFab addon
+# ships its own copy and loads without the GDK addon.
 godot_addon_copy_runtime_files(
     TARGET godot_playfab
     ADDON_NAME godot_playfab
     PROJECT_DIRS ${GODOT_PLAYFAB_PROJECT_DIRS}
     FILES
         "$<TARGET_FILE:Xbox::HTTPClient>"
+        "$<TARGET_FILE:Xbox::XCurl>"
         "$<TARGET_FILE:Xbox::PlayFabCore>"
         "$<TARGET_FILE:Xbox::PlayFabGameSave>"
         "$<TARGET_FILE:Xbox::PlayFabMultiplayer>"

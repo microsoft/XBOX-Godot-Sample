@@ -258,6 +258,12 @@ test('CI inputs fan out to their consumers', () => {
   assert.deepEqual(offline.components, ['gdk', 'playfab', 'gameinput']);
   assert.equal(offline.editortools, false);
 
+  const packageLoad = classify('tools/ci/addon_package_load_check.gd');
+  assert.deepEqual(packageLoad.components, ['gdk', 'playfab', 'gameinput']);
+  assert.equal(packageLoad.parse.enabled, true);
+  assert.ok(packageLoad.parse.paths.includes('tools/ci/addon_package_load_check.gd'));
+  assert.deepEqual(packageLoad.fallback, []);
+
   const parse = classify('tools/check_gd_scripts_headless.ps1');
   assertNoNative(parse);
   assert.equal(parse.parse.full, true);
@@ -299,6 +305,22 @@ test('PR-local live validation tooling never runs in CI', () => {
   assert.equal(local.gdk_watch, false);
   assert.equal(local.triage, false);
   assert.deepEqual(local.fallback, []);
+});
+
+test('addon packaging tools select only the always-on CI lint', () => {
+  // ci-lint runs the offline package contract tests; the real-engine package
+  // check runs on a developer machine with a supplied Godot.
+  const packaging = classify(
+    'tools/package_addons.ps1',
+    'tools/test_addon_packages.ps1',
+    'tools/ci/AddonPackageValidation.psm1',
+    'tools/ci/tests/package_addons.test.ps1',
+    'tools/ci/tests/addon_package_validation.test.ps1',
+  );
+  assert.equal(packaging.full, false);
+  assertNoNative(packaging);
+  assert.equal(packaging.parse.enabled, false);
+  assert.deepEqual(packaging.fallback, []);
 });
 
 test('core gate wiring and shared native inputs select everything', () => {

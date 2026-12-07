@@ -95,7 +95,7 @@ const PARSE_SCOPES = {
     'sample/tutorial_integrated_csharp/',
     'tests/godot/gdk/',
   ],
-  loadcheck: ['tools/ci/gdextension_load_check.gd'],
+  loadcheck: ['tools/ci/gdextension_load_check.gd', 'tools/ci/addon_package_load_check.gd'],
 };
 
 function emptySelection() {
@@ -283,7 +283,9 @@ const RULES = [
     name: 'offline tier action / load check',
     kind: 'specific',
     test: (p) =>
-      p.startsWith('.github/actions/run-offline-tier/') || p === 'tools/ci/gdextension_load_check.gd',
+      p.startsWith('.github/actions/run-offline-tier/') ||
+      p === 'tools/ci/gdextension_load_check.gd' ||
+      p === 'tools/ci/addon_package_load_check.gd',
     apply: (sel) => {
       allHosts(sel);
       parse(sel, 'loadcheck');
@@ -580,6 +582,12 @@ const RULES = [
     test: eq(
       'tools/build_addons.ps1',
       'tools/package_addons.ps1',
+      // Package checks: the offline contract tests run in the always-on
+      // ci-lint job; the real-engine package check is a local tool.
+      'tools/test_addon_packages.ps1',
+      'tools/ci/AddonPackageValidation.psm1',
+      'tools/ci/tests/package_addons.test.ps1',
+      'tools/ci/tests/addon_package_validation.test.ps1',
       'tools/export_samples.ps1',
       'tools/clean_repo.ps1',
       'tools/migrate_gdk_to_xbox.ps1',

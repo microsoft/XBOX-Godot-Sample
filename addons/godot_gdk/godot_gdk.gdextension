@@ -5,3 +5,16 @@ compatibility_minimum = "4.5"
 [libraries]
 windows.debug.x86_64 = "res://addons/godot_gdk/bin/godot_gdk.windows.debug.x86_64.dll"
 windows.release.x86_64 = "res://addons/godot_gdk/bin/godot_gdk.windows.release.x86_64.dll"
+
+[dependencies]
+
+windows.debug = {
+"res://addons/godot_gdk/bin/libHttpClient.dll" : "",
+"res://addons/godot_gdk/bin/XCurl.dll" : "",
+"res://addons/godot_gdk/bin/GameChat2.dll" : ""
+}
+windows.release = {
+"res://addons/godot_gdk/bin/libHttpClient.dll" : "",
+"res://addons/godot_gdk/bin/XCurl.dll" : "",
+"res://addons/godot_gdk/bin/GameChat2.dll" : ""
+}

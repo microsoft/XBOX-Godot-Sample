@@ -172,6 +172,12 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/build_helpers.test.ps1
 
+      - name: Addon package unit tests
+        shell: pwsh
+        run: |
+          ./tools/ci/tests/package_addons.test.ps1
+          ./tools/ci/tests/addon_package_validation.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'
@@ -223,6 +229,12 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+
+      - name: Static XSAPI configure checks
+        shell: pwsh
+        run: |
+          cmake -S .\tests\cmake\gdk_static_xsapi -B .\build\test-xsapi
+          if ($LASTEXITCODE -ne 0) { throw 'Static XSAPI configure check failed.' }
 
       - name: Build addons (branch GDK)
         id: build
