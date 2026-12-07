@@ -8,8 +8,9 @@ function Test-AddonPackageEntries {
     try {
         foreach ($entry in $archive.Entries) {
             $name = $entry.FullName.Replace('\', '/')
+            $expectedPrefix = "addons/$Addon/"
             if ($name.StartsWith('/') -or $name -match '(^|/)\.\.(/|$)|:' -or
-                ($name.StartsWith('addons/') -and -not $name.StartsWith("addons/$Addon/"))) {
+                ($name -ne 'addons/' -and -not $name.StartsWith($expectedPrefix, [StringComparison]::Ordinal))) {
                 throw "Unexpected ZIP entry in ${Path}: $name"
             }
         }

@@ -66,12 +66,13 @@ try {
     Remove-Item -LiteralPath (Join-Path $project 'addons\godot_gdk\bin\godot_gdk.windows.debug.x86_64.dll')
     Assert-Failure { Test-Export } 'missing the Debug extension'
 
-    foreach ($entryName in @('addons/godot_gdk/plugin.cfg', '../escaped.dll',
+    foreach ($entryName in @('addons/', 'addons/godot_gdk/plugin.cfg', '../escaped.dll',
+        '.godot/extension_list.cfg', 'Addons/godot_playfab/plugin.cfg',
         'addons/godot_playfab/plugin.cfg', 'C:/absolute.dll', '/absolute.dll')) {
         $zip = Join-Path $fixture "$([guid]::NewGuid().ToString('N')).zip"
         $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
         try { [void]$archive.CreateEntry($entryName) } finally { $archive.Dispose() }
-        if ($entryName -eq 'addons/godot_gdk/plugin.cfg') {
+        if ($entryName -in @('addons/', 'addons/godot_gdk/plugin.cfg')) {
             Test-AddonPackageEntries -Path $zip -Addon godot_gdk
         } else {
             Assert-Failure { Test-AddonPackageEntries -Path $zip -Addon godot_gdk } 'Unexpected ZIP entry'
