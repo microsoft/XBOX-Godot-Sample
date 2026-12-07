@@ -172,6 +172,12 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/build_helpers.test.ps1
 
+      - name: Addon package unit tests
+        shell: pwsh
+        run: |
+          ./tools/ci/tests/package_addons.test.ps1
+          ./tools/ci/tests/addon_package_validation.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'
