@@ -55,6 +55,7 @@ applyTo: "addons/godot_gdk/**, tests/godot/gdk/**, sample/tutorial_gdk/**, sampl
 
 Lessons that have cost rework in past sessions. Apply them as starting assumptions:
 
+- **XSAPI is static in both dependency sources.** Keep XSAPI state and handles inside `godot_gdk`. Do not deploy either XSAPI Thunks DLL or developer CRT DLLs. See `docs\gdk\build-and-loading.md`.
 - **`std::rbegin` / `std::rend` require `<iterator>` explicitly.** Do not rely on transitive includes — past PR review feedback has rejected this. Add `#include <iterator>` to any new `.cpp` that reverse-iterates a container.
 - **Platform availability gate is `defined(_GAMING_DESKTOP)`, not `HC_PLATFORM`.** `_GAMING_DESKTOP` is set via `target_compile_definitions` in the addon CMake. The GDK headers do not provide `HC_PLATFORM`; do not introduce it.
 - **`GDK.initialize` rollback paths must call `m_package->shutdown()` before runtime shutdown.** Failures that occur after the package subsystem has been initialized leak package state otherwise. Mirror the existing rollback pattern in `addons\godot_gdk\src\xbox.cpp` when adding new subsystems.

@@ -201,7 +201,8 @@ public:
             LeaderboardAsyncContext(p_leaderboards, p_user, p_runtime, p_pending_signal, p_context, p_stat_name, p_query_type, false),
             m_stat_name_utf8(p_stat_name.utf8()) {
         const CharString scid_utf8 = p_scid.utf8();
-        std::strncpy(m_query.scid, scid_utf8.get_data(), XBL_SCID_LENGTH - 1);
+        const size_t scid_length = std::min<size_t>(std::strlen(scid_utf8.get_data()), XBL_SCID_LENGTH - 1);
+        std::memcpy(m_query.scid, scid_utf8.get_data(), scid_length);
         m_query.scid[XBL_SCID_LENGTH - 1] = '\0';
         m_query.xboxUserId = p_native_query_type == XblLeaderboardQueryType::TitleManagedStatBackedGlobal && !p_around_user ? 0 : p_xbox_user_id;
         m_query.leaderboardName = nullptr;

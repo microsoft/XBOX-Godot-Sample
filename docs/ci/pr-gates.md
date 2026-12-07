@@ -53,11 +53,17 @@ the push range (`before..after`). It writes one job output per gate and a
 | `.github/godot-versions.json`, `.github/actions/setup-godot/**` | all hosts + editor tools + full parse |
 | `.github/gdk-versions.json`, `cmake/GDKDependencies.cmake` | GDK + PlayFab |
 | `pr-gates.yml`, `tools/ci/pr_gate_*`, root `CMakeLists.txt`/presets, `godot-cpp`, `vcpkg*.json`, `.gitmodules` | **full** set |
+| `cmake/GodotCppPackage.cmake`, Spectre/SourceLink/package-checksum/GDK-metadata helpers, `tools/ci/tests/build_{helpers,policy}.test.ps1` | **full** set |
 | `docs/**`, `spec/**`, `*.md`, `.github/instructions/**`, other workflows | nothing beyond `scope` + `ci-lint` |
 | **Any path without a rule** | **full** set, with a warning listing the path |
 
 Notes:
 
+- **Build-policy tests are local fixtures.** `ci-lint` runs the portable helper
+  tests. The Windows `build` job also runs the native package and hardening
+  fixtures. It explicitly installs or verifies the VS2022 Spectre component
+  for those fixtures. Default addon hardening remains OFF. These results are
+  part of `PR gates`; no private feed or package is used.
 - **Unknown paths fail safe.** A path no rule matches selects the full set and is
   listed under a warning in the job summary. Add a rule instead of living with it.
 - **Malformed selector output fails the run**; an empty selection is valid.

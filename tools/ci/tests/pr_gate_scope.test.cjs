@@ -24,6 +24,24 @@ function assertNoNative(r) {
 
 // ── Routing table ───────────────────────────────────────────────────────────
 
+test('shared build policy and helper tests select all native owners', () => {
+  for (const p of [
+    'cmake/GodotCppPackage.cmake',
+    'tools/ci/install_spectre_libraries.ps1',
+    'tools/ci/merge_sourcelink.ps1',
+    'tools/ci/verify_private_cpp.ps1',
+    'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+    'tools/ci/tests/build_helpers.test.ps1',
+    'tools/ci/tests/build_policy.test.ps1',
+  ]) {
+    const r = classify(p);
+    assert.equal(r.full, true, p);
+    assert.equal(r.native, true, p);
+    assert.deepEqual(r.components, ['gdk', 'playfab', 'gameinput'], p);
+    assert.deepEqual(r.fallback, [], p);
+  }
+});
+
 test('docs-only change selects no expensive gates', () => {
   const r = classify('docs/ci/pr-gates.md', 'README.md', 'spec/gdext-gdk.md', '.github/copilot-instructions.md');
   assert.equal(r.full, false);
@@ -51,6 +69,14 @@ test('PlayFab change selects only PlayFab', () => {
   assert.ok(r.parse.paths.includes('addons/godot_playfab/'));
   assert.ok(!r.parse.paths.some((p) => p.startsWith('addons/godot_gdk')));
   assert.ok(!r.parse.paths.includes('tests/godot/gdk/'));
+});
+
+test('static XSAPI resolver fixture selects both SDK consumers', () => {
+  const r = classify('tests/cmake/gdk_static_xsapi/CMakeLists.txt');
+  assert.deepEqual(r.components, ['gdk', 'playfab']);
+  assert.equal(r.native, true);
+  assert.equal(r.full, false);
+  assert.deepEqual(r.fallback, []);
 });
 
 test('GameInput change selects only GameInput', () => {

@@ -17,6 +17,15 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
   preview only. Upload needs `GODOT_ADDON_TELEMETRY_UPLOAD=ON`, which no preset
   sets. Set `GODOT_ADDON_SUPPRESS_TELEMETRY` to stop it. See
   [docs/initialization-telemetry.md](docs/initialization-telemetry.md).
+- Opt-in MSVC build hardening, isolated optimized Debug analysis, and
+  caller-pinned godot-cpp package consumption with exact configuration mapping.
+- Generic helpers for SourceLink maps, package checksums, Spectre libraries,
+  and GDK NuGet component metadata.
+
+### Fixed
+
+- Use an SDL-safe bounded SCID copy for leaderboard queries. Truncation,
+  zero-padding, and termination are unchanged.
 
 ## [2510.2.0]
 

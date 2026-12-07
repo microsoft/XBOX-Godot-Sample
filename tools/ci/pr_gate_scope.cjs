@@ -230,14 +230,31 @@ const RULES = [
       'cmake/GodotExtensionCommon.cmake',
       'cmake/AssertGodotCppConfig.cmake',
       'cmake/GodotCppConfigGuard.cmake',
+      'cmake/GodotCppPackage.cmake',
       'cmake/run_doc_source_generator.py',
+    ),
+    apply: full,
+  },
+  {
+    name: 'native build policy helpers',
+    kind: 'specific',
+    test: eq(
+      'tools/ci/install_spectre_libraries.ps1',
+      'tools/ci/merge_sourcelink.ps1',
+      'tools/ci/verify_private_cpp.ps1',
+      'tools/ci/stage_vcpkg_nuget_metadata.ps1',
+      'tools/ci/tests/build_helpers.test.ps1',
+      'tools/ci/tests/build_policy.test.ps1',
     ),
     apply: full,
   },
   {
     name: 'GDK SDK version / dependency wiring',
     kind: 'specific',
-    test: eq('.github/gdk-versions.json', 'cmake/GDKDependencies.cmake'),
+    test: (p) =>
+      p === '.github/gdk-versions.json' ||
+      p === 'cmake/GDKDependencies.cmake' ||
+      p.startsWith('tests/cmake/gdk_static_xsapi/'),
     apply: (sel) => {
       component(sel, 'gdk');
       component(sel, 'playfab');
