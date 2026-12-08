@@ -2408,6 +2408,23 @@ Array PlayFabParty::get_networks() const {
 }
 
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
+int64_t PlayFabParty::_test_create_network_max_user_count(
+        const Ref<PlayFabPartyConfig> &p_config) {
+    ERR_FAIL_COND_V_MSG(
+            m_owner != nullptr || m_test_native || !m_pending_operations.empty() ||
+                    !p_config.is_valid(),
+            -1,
+            "Party request snapshot requires a detached idle service and a valid config.");
+    PendingOperation operation;
+    operation.config = p_config;
+    m_test_native = true;
+    m_test_max_user_count = 0;
+    Ref<PlayFabResult> error = _start_create_network_step(&operation);
+    m_test_native = false;
+    ERR_FAIL_COND_V(error.is_valid(), -1);
+    return static_cast<int64_t>(m_test_max_user_count);
+}
+
 Signal PlayFabParty::_test_begin_establishment(bool p_host, bool p_chat, const Dictionary &p_dispatch_errors, bool p_append) {
     if (m_owner != nullptr || !m_pending_operations.empty() || (!p_append && !m_networks.empty()) || m_shutting_down ||
             (m_initialized && !m_test_native)) {
@@ -3177,6 +3194,11 @@ Ref<PlayFabResult> PlayFabParty::_start_create_network_step(PendingOperation *op
     Ref<PlayFabPartyConfig> config = operation->config;
     Party::PartyNetworkConfiguration net_config = {};
     net_config.maxUserCount = static_cast<uint32_t>(config->get_max_players());
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_test_native) {
+        m_test_max_user_count = net_config.maxUserCount;
+    }
+#endif
     net_config.maxDeviceCount = net_config.maxUserCount;
     net_config.maxUsersPerDeviceCount = 1;
     net_config.maxDevicesPerUserCount = 1;
@@ -5297,6 +5319,7 @@ void PlayFabParty::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "chat", PROPERTY_HINT_RESOURCE_TYPE, "PlayFabPartyChat", PROPERTY_USAGE_SCRIPT_VARIABLE), "", "get_chat");
     ClassDB::bind_method(D_METHOD("get_networks"), &PlayFabParty::get_networks);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
+    ClassDB::bind_method(D_METHOD("_test_create_network_max_user_count", "config"), &PlayFabParty::_test_create_network_max_user_count);
     ClassDB::bind_method(D_METHOD("_test_begin_establishment", "host", "chat", "dispatch_errors", "append"), &PlayFabParty::_test_begin_establishment, DEFVAL(false));
     ClassDB::bind_method(D_METHOD("_test_party_batch", "changes"), &PlayFabParty::_test_party_batch);
     ClassDB::bind_method(D_METHOD("_test_party_snapshot"), &PlayFabParty::_test_party_snapshot);

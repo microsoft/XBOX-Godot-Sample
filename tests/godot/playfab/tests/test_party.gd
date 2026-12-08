@@ -393,6 +393,21 @@ func test_party_invalid_direct_peer_connectivity_rejected() -> void:
 	large_max_config.max_players = 1000
 	await _assert_signal_error(party.create_and_join_network_async(blank_user, large_max_config), "party_invalid_user", "create_and_join_network_async(max_players=1000) is not clamped or rejected by the addon")
 
+func test_party_create_network_request_preserves_max_players() -> void:
+	if pending_unless_playfab_available():
+		return
+	var party = instantiate_class("PlayFabParty")
+	if not party.has_method("_test_create_network_max_user_count"):
+		pending("Party request-shape hooks are compiled out in this host.")
+		return
+
+	var config = instantiate_class("PlayFabPartyConfig")
+	config.max_players = 1000
+	assert_eq(
+		party._test_create_network_max_user_count(config),
+		1000,
+		"Party native request preserves maxUserCount=1000")
+
 
 func test_party_initialize_requires_playfab_runtime() -> void:
 	if pending_unless_playfab_available():

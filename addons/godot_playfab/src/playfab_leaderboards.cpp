@@ -269,6 +269,10 @@ public:
     const PFLeaderboardsGetFriendLeaderboardForEntityRequest &get_friend_request() const {
         return m_friend_request;
     }
+
+    const PFLeaderboardsGetLeaderboardAroundEntityRequest &get_around_request() const {
+        return m_around_request;
+    }
 #endif
 
     HRESULT start() {
@@ -606,6 +610,9 @@ void PlayFabLeaderboards::_bind_methods() {
             DEFVAL(String()),
             DEFVAL(-1));
     ClassDB::bind_method(
+            D_METHOD("_test_around_leaderboard_request", "max_surrounding_entries"),
+            &PlayFabLeaderboards::_test_around_leaderboard_request);
+    ClassDB::bind_method(
             D_METHOD("_test_friend_token_context_sources", "friend_sources"),
             &PlayFabLeaderboards::_test_friend_token_context_sources);
 #endif
@@ -923,6 +930,32 @@ Ref<PlayFabResult> PlayFabLeaderboards::_test_friend_leaderboard_request(
     } else {
         snapshot["version"] = Variant();
     }
+    return PlayFabResult::ok_result(snapshot);
+}
+
+Ref<PlayFabResult> PlayFabLeaderboards::_test_around_leaderboard_request(
+        int64_t p_max_surrounding_entries) const {
+    if (p_max_surrounding_entries < 0 ||
+            p_max_surrounding_entries > static_cast<int64_t>(UINT32_MAX)) {
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                "invalid_max_surrounding_entries",
+                "max_surrounding_entries must fit the native uint32 type.");
+    }
+
+    Ref<PlayFabUser> blank_user;
+    blank_user.instantiate();
+    LeaderboardQueryContext context(
+            LeaderboardQueryContext::Mode::Around,
+            nullptr,
+            Ref<PlayFabPendingSignal>(),
+            blank_user,
+            "test_around_leaderboard");
+    context.configure_around(static_cast<uint32_t>(p_max_surrounding_entries), -1);
+
+    Dictionary snapshot;
+    snapshot["max_surrounding_entries"] =
+            static_cast<int64_t>(context.get_around_request().maxSurroundingEntries);
     return PlayFabResult::ok_result(snapshot);
 }
 
