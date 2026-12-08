@@ -288,10 +288,6 @@ Use `sample\tutorial_playfab\` / `sample\tutorial_integrated\` and `tests\godot\
 
 ## Progress
 
-- Lobby owner force-remove (#175): ✅ implemented — `PlayFabLobby.force_remove_member_async(target_entity_key, prevent_rejoin)` wraps `PFMultiplayerForceRemoveMemberFromLobby`. The service enforces the owner rule; the addon rejects malformed or local-user targets and detached lobbies before the native call.
-- Lobby friends search filter (#172): ✅ implemented — `PlayFabLobbySearchConfig.friends_filter` (`PlayFabLobbySearchFriendsFilter`: Steam, Facebook, and secret Xbox token) restricts searches to lobbies owned by friends, and `PlayFabLobbySummary.friends` reports the matching friends.
-- Matchmaking match details (#173): ✅ implemented — `PlayFabMatchTicket.match_details` (`PlayFabMatchDetails`) is a deep copy of `PFMatchmakingTicketGetMatch` with the matched roster, teams, attributes, region preferences, and optional server details. A matched ticket without details fails with `match_details_unavailable`.
-- Party per-peer statistics (#174): ✅ implemented — see `spec\gdext-playfab-party.md`.
 - Premade-group matchmaking (#171): ✅ implemented — ticket creation accepts validated remote `members_to_match_with` entity keys, remote clients can join by ticket id with local entity handles and attributes, raw status constants are public, and ticket consumers use a level-triggered cached-status contract.
 - Arranged-lobby initialization configuration (#177): ✅ implemented — `PlayFabLobbyJoinConfig` forwards presence-tracked capacity, access policy, owner migration policy, and owner-only PlayFab Lobby invitation restriction. Older GDK builds preserve omitted/false behavior and reject only an explicit unsupported `true`.
 - Cross-platform friend leaderboard sources (#160): ✅ implemented — the native and C# surfaces expose explicit Steam, Facebook, Xbox, PSN, and standalone `All` selection while preserving the legacy bool API; request-shape, validation, docs, and tutorial coverage are synchronized.

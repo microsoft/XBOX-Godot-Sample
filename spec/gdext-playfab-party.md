@@ -815,14 +815,6 @@ self-contained slice with its own validation.
 
 ## Progress
 
-- **Issue #174: ✅ implemented.** `PlayFabPartyNetwork.get_peer_statistics(peer_id, subset)`
-  wraps `PartyLocalEndpoint::GetEndpointStatistics` for one remote peer, with the
-  new `PlayFabParty.EndpointStatistic` enum (9 `ENDPOINT_STATISTIC_*` values). It
-  returns a `PlayFabResult` with explicit errors (invalid statistic, network not
-  ready, local peer id, unknown or departed peer, native failure) instead of zero
-  values. Offline GUT covers the invalid-statistic and not-ready paths, including
-  after shutdown. The unknown-peer, local-peer, and success paths need a live
-  Party network; they were not run live.
 - **Issue #169: ✅ implemented.** Local chat-control destruction now routes
   `DestroyChatControlCompleted`, performs order-independent confirmed cleanup
   before resolving success, invalidates retained wrappers, and finalizes
