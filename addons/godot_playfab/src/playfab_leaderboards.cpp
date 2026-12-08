@@ -234,8 +234,13 @@ public:
         m_global_request.version = m_use_version ? &m_version : nullptr;
     }
 
-    void configure_around(uint32_t p_max_surrounding_entries, int64_t p_version) {
-        m_max_surrounding_entries = p_max_surrounding_entries;
+    bool configure_around(int64_t p_max_surrounding_entries, int64_t p_version) {
+        if (p_max_surrounding_entries < 0 ||
+                p_max_surrounding_entries > static_cast<int64_t>(UINT32_MAX)) {
+            return false;
+        }
+
+        m_max_surrounding_entries = static_cast<uint32_t>(p_max_surrounding_entries);
         m_use_version = p_version >= 0;
         m_version = m_use_version ? static_cast<uint32_t>(p_version) : 0;
 
@@ -243,6 +248,7 @@ public:
         m_around_request.leaderboardName = m_leaderboard_name_utf8.c_str();
         m_around_request.maxSurroundingEntries = m_max_surrounding_entries;
         m_around_request.version = m_use_version ? &m_version : nullptr;
+        return true;
     }
 
     void configure_friends(
@@ -750,11 +756,6 @@ Signal PlayFabLeaderboards::get_leaderboard_around_user_async(
         return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_leaderboard_name", "Leaderboard operations require a non-empty leaderboard_name.");
     }
 
-    if (p_max_surrounding_entries < 0 || p_max_surrounding_entries > static_cast<int64_t>(UINT32_MAX)) {
-        return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_max_surrounding_entries", "max_surrounding_entries must be between 0 and 4294967295.");
-    }
-    const uint32_t max_surrounding_entries = static_cast<uint32_t>(p_max_surrounding_entries);
-
     Ref<PlayFabPendingSignal> pending_signal = runtime->make_pending_signal();
 
     auto *context = new LeaderboardQueryContext(
@@ -763,7 +764,14 @@ Signal PlayFabLeaderboards::get_leaderboard_around_user_async(
             pending_signal,
             p_user,
             leaderboard_name);
-    context->configure_around(max_surrounding_entries, p_version);
+    if (!context->configure_around(p_max_surrounding_entries, p_version)) {
+        delete context;
+        pending_signal->complete_deferred(PlayFabResult::error_result(
+                E_INVALIDARG,
+                "invalid_max_surrounding_entries",
+                "max_surrounding_entries must be between 0 and 4294967295."));
+        return pending_signal->get_completed_signal();
+    }
     context->bind_cancel_handler();
 
     HRESULT hr = context->start();
@@ -935,14 +943,6 @@ Ref<PlayFabResult> PlayFabLeaderboards::_test_friend_leaderboard_request(
 
 Ref<PlayFabResult> PlayFabLeaderboards::_test_around_leaderboard_request(
         int64_t p_max_surrounding_entries) const {
-    if (p_max_surrounding_entries < 0 ||
-            p_max_surrounding_entries > static_cast<int64_t>(UINT32_MAX)) {
-        return PlayFabResult::error_result(
-                E_INVALIDARG,
-                "invalid_max_surrounding_entries",
-                "max_surrounding_entries must fit the native uint32 type.");
-    }
-
     Ref<PlayFabUser> blank_user;
     blank_user.instantiate();
     LeaderboardQueryContext context(
@@ -951,7 +951,12 @@ Ref<PlayFabResult> PlayFabLeaderboards::_test_around_leaderboard_request(
             Ref<PlayFabPendingSignal>(),
             blank_user,
             "test_around_leaderboard");
-    context.configure_around(static_cast<uint32_t>(p_max_surrounding_entries), -1);
+    if (!context.configure_around(p_max_surrounding_entries, -1)) {
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                "invalid_max_surrounding_entries",
+                "max_surrounding_entries must be between 0 and 4294967295.");
+    }
 
     Dictionary snapshot;
     snapshot["max_surrounding_entries"] =
