@@ -383,6 +383,16 @@ func test_party_invalid_direct_peer_connectivity_rejected() -> void:
 		ok_config.direct_peer_connectivity = valid_value
 		await _assert_signal_error(party.create_and_join_network_async(blank_user, ok_config), "party_invalid_user", "create_and_join_network_async(valid connectivity=%d) passes connectivity check" % valid_value)
 
+	# max_players goes to the native API unchanged; only values that a
+	# uint32 cannot hold are rejected.
+	for bad_max_players in [-1, 4294967296]:
+		var bad_max_config = instantiate_class("PlayFabPartyConfig")
+		bad_max_config.max_players = bad_max_players
+		await _assert_signal_error(party.create_and_join_network_async(blank_user, bad_max_config), "party_invalid_options", "create_and_join_network_async(max_players=%d) rejected" % bad_max_players)
+	var large_max_config = instantiate_class("PlayFabPartyConfig")
+	large_max_config.max_players = 1000
+	await _assert_signal_error(party.create_and_join_network_async(blank_user, large_max_config), "party_invalid_user", "create_and_join_network_async(max_players=1000) is not clamped or rejected by the addon")
+
 
 func test_party_initialize_requires_playfab_runtime() -> void:
 	if pending_unless_playfab_available():

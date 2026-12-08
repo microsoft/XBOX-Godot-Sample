@@ -800,8 +800,12 @@ Signal PlayFabPartyChatControl::set_audio_encoder_bitrate_async(int64_t p_bitrat
         return detached_error_signal(E_NOT_VALID_STATE, PARTY_CHAT_CONTROL_CREATE_FAILED,
                 "PlayFabPartyChatControl.set_audio_encoder_bitrate_async requires a local chat control.");
     }
+    if (p_bitrate < 0 || p_bitrate > static_cast<int64_t>(UINT32_MAX)) {
+        return detached_error_signal(E_INVALIDARG, PARTY_INVALID_OPTIONS,
+                "PlayFabPartyChatControl.set_audio_encoder_bitrate_async bitrate must be between 0 and 4294967295.");
+    }
     Party::PartyLocalChatControl *local = static_cast<Party::PartyLocalChatControl *>(m_native_handle);
-    const uint32_t bitrate = static_cast<uint32_t>(p_bitrate < 0 ? 0 : p_bitrate);
+    const uint32_t bitrate = static_cast<uint32_t>(p_bitrate);
     return m_owner->_dispatch_chat_control_operation(
             local,
             PlayFabParty::PENDING_SET_AUDIO_ENCODER_BITRATE,
@@ -3121,6 +3125,10 @@ Signal PlayFabParty::create_and_join_network_async(const Ref<PlayFabUser> &p_use
     if (!_validate_direct_peer_connectivity(config->get_direct_peer_connectivity(), &connectivity_error)) {
         return _make_error_signal(E_INVALIDARG, PARTY_INVALID_OPTIONS, connectivity_error);
     }
+    if (config->get_max_players() < 0 || config->get_max_players() > static_cast<int64_t>(UINT32_MAX)) {
+        return _make_error_signal(E_INVALIDARG, PARTY_INVALID_OPTIONS,
+                "PlayFabPartyConfig.max_players must be between 0 and 4294967295.");
+    }
 
     Ref<PlayFabResult> validation = _validate_user(p_user);
     if (validation.is_valid() && !validation->is_ok()) {
@@ -3168,7 +3176,7 @@ Signal PlayFabParty::create_and_join_network_async(const Ref<PlayFabUser> &p_use
 Ref<PlayFabResult> PlayFabParty::_start_create_network_step(PendingOperation *operation) {
     Ref<PlayFabPartyConfig> config = operation->config;
     Party::PartyNetworkConfiguration net_config = {};
-    net_config.maxUserCount = static_cast<uint32_t>(std::max<int64_t>(2, std::min<int64_t>(128, config->get_max_players())));
+    net_config.maxUserCount = static_cast<uint32_t>(config->get_max_players());
     net_config.maxDeviceCount = net_config.maxUserCount;
     net_config.maxUsersPerDeviceCount = 1;
     net_config.maxDevicesPerUserCount = 1;
@@ -4600,8 +4608,7 @@ Signal PlayFabParty::_set_audio_render_volume(Party::PartyLocalChatControl *p_lo
         return _make_error_signal(E_NOT_VALID_STATE, PARTY_CHAT_PERMISSION_FAILED,
                 "PlayFab.party._set_audio_render_volume() requires both a local chat control and a target.");
     }
-    const float volume = static_cast<float>(CLAMP(p_volume, 0.0, 1.0));
-    PartyError err = p_local_chat_control->SetAudioRenderVolume(p_target, volume);
+    PartyError err = p_local_chat_control->SetAudioRenderVolume(p_target, static_cast<float>(p_volume));
     if (PARTY_FAILED(err)) {
         Ref<PlayFabResult> result = _party_error_result(err, PARTY_CHAT_PERMISSION_FAILED, "PartyLocalChatControl::SetAudioRenderVolume");
         return _make_error_signal(E_FAIL, PARTY_CHAT_PERMISSION_FAILED, result.is_valid() ? result->get_message() : String("PartyLocalChatControl::SetAudioRenderVolume failed."));

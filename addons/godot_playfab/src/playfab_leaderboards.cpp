@@ -691,8 +691,14 @@ Signal PlayFabLeaderboards::get_leaderboard_async(
         return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_leaderboard_name", "Leaderboard operations require a non-empty leaderboard_name.");
     }
 
-    const uint32_t page_size = static_cast<uint32_t>(CLAMP<int64_t>(p_page_size, 1, 100));
-    const uint32_t start_position = static_cast<uint32_t>(MAX<int64_t>(p_start_position, 1));
+    if (p_page_size < 0 || p_page_size > static_cast<int64_t>(UINT32_MAX)) {
+        return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_page_size", "page_size must be between 0 and 4294967295.");
+    }
+    if (p_start_position < 0 || p_start_position > static_cast<int64_t>(UINT32_MAX)) {
+        return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_start_position", "start_position must be between 0 and 4294967295.");
+    }
+    const uint32_t page_size = static_cast<uint32_t>(p_page_size);
+    const uint32_t start_position = static_cast<uint32_t>(p_start_position);
 
     Ref<PlayFabPendingSignal> pending_signal = runtime->make_pending_signal();
 
@@ -737,7 +743,10 @@ Signal PlayFabLeaderboards::get_leaderboard_around_user_async(
         return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_leaderboard_name", "Leaderboard operations require a non-empty leaderboard_name.");
     }
 
-    const uint32_t max_surrounding_entries = static_cast<uint32_t>(CLAMP<int64_t>(p_max_surrounding_entries, 1, 100));
+    if (p_max_surrounding_entries < 0 || p_max_surrounding_entries > static_cast<int64_t>(UINT32_MAX)) {
+        return make_leaderboards_error_signal(runtime, E_INVALIDARG, "invalid_max_surrounding_entries", "max_surrounding_entries must be between 0 and 4294967295.");
+    }
+    const uint32_t max_surrounding_entries = static_cast<uint32_t>(p_max_surrounding_entries);
 
     Ref<PlayFabPendingSignal> pending_signal = runtime->make_pending_signal();
 

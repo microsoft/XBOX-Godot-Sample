@@ -2408,8 +2408,13 @@ Signal PlayFabMultiplayer::create_lobby_async(const Ref<PlayFabUser> &p_user, co
         return _make_error_signal(E_INVALIDARG, "invalid_properties", error_message);
     }
 
+    if (config->get_max_players() < 0 || config->get_max_players() > static_cast<int64_t>(UINT32_MAX)) {
+        return _make_error_signal(E_INVALIDARG, "invalid_max_players",
+                "PlayFabLobbyConfig.max_players must be between 0 and 4294967295.");
+    }
+
     PFLobbyCreateConfiguration create_config = {};
-    create_config.maxMemberCount = static_cast<uint32_t>(std::max<int64_t>(2, std::min<int64_t>(128, config->get_max_players())));
+    create_config.maxMemberCount = static_cast<uint32_t>(config->get_max_players());
     create_config.accessPolicy = to_lobby_access_policy(config->get_access_policy());
     create_config.ownerMigrationPolicy = to_lobby_owner_migration_policy(config->get_owner_migration_policy());
     create_config.searchPropertyCount = search_properties.count();
@@ -2747,9 +2752,8 @@ Signal PlayFabMultiplayer::_post_lobby_update_async(const Ref<PlayFabLobby> &p_l
     }
 
     if (p_update->has_max_member_count()) {
-        // Updates are not clamped the way creation is: an out-of-range or
-        // below-occupancy capacity is a caller error, and silently applying a
-        // different capacity than requested would be worse than failing.
+        // An out-of-range or below-occupancy capacity is a caller error, and
+        // sending a shrink that would evict members would be worse than failing.
         const int64_t max_member_count = p_update->get_max_member_count();
         if (max_member_count < static_cast<int64_t>(PFLobbyMaxMemberCountLowerLimit) ||
                 max_member_count > static_cast<int64_t>(PFLobbyMaxMemberCountUpperLimit)) {
