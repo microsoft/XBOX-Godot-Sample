@@ -223,12 +223,37 @@ public:
 #endif
 };
 
+// Mirrors PFLobbySearchFriendsFilter. When assigned to a search config, the
+// search returns only lobbies owned by the searcher's friends. PlayFab friends
+// are always included; the flags add friends from linked external accounts.
+class PlayFabLobbySearchFriendsFilter : public RefCounted {
+    GDCLASS(PlayFabLobbySearchFriendsFilter, RefCounted);
+
+    bool m_include_steam_friends = false;
+    bool m_include_facebook_friends = false;
+    // Secret: never log, print, or serialize this value.
+    String m_xbox_friends_token;
+
+protected:
+    static void _bind_methods();
+    String _to_string() const;
+
+public:
+    bool get_include_steam_friends() const;
+    void set_include_steam_friends(bool p_include);
+    bool get_include_facebook_friends() const;
+    void set_include_facebook_friends(bool p_include);
+    String get_xbox_friends_token() const;
+    void set_xbox_friends_token(const String &p_token);
+};
+
 class PlayFabLobbySearchConfig : public RefCounted {
     GDCLASS(PlayFabLobbySearchConfig, RefCounted);
 
     String m_filter;
     String m_order_by;
     int64_t m_max_results = 10;
+    Ref<PlayFabLobbySearchFriendsFilter> m_friends_filter;
 
 protected:
     static void _bind_methods();
@@ -240,6 +265,8 @@ public:
     void set_order_by(const String &p_order_by);
     int64_t get_max_results() const;
     void set_max_results(int64_t p_max_results);
+    Ref<PlayFabLobbySearchFriendsFilter> get_friends_filter() const;
+    void set_friends_filter(const Ref<PlayFabLobbySearchFriendsFilter> &p_friends_filter);
 };
 
 class PlayFabMatchmakingMember : public RefCounted {
@@ -345,11 +372,14 @@ class PlayFabLobbySummary : public RefCounted {
     int64_t m_member_count = 0;
     Dictionary m_search_properties;
     Dictionary m_lobby_properties;
+    Array m_friends;
 
 protected:
     static void _bind_methods();
 
 public:
+    void set_friends(const Array &p_friends);
+    Array get_friends() const;
     void set_snapshot(
             const String &p_lobby_id,
             const String &p_connection_string,
@@ -572,6 +602,7 @@ public:
     Signal set_member_properties_async(const Dictionary &p_properties);
     Signal set_membership_lock_async(int64_t p_membership_lock);
     Signal post_update_async(const Ref<PlayFabLobbyUpdateConfig> &p_update);
+    Signal force_remove_member_async(const Dictionary &p_target_entity_key, bool p_prevent_rejoin);
     Signal leave_async();
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     void _test_seed_local_member(const Dictionary &p_entity_key, const Dictionary &p_properties);
@@ -742,6 +773,7 @@ private:
             int64_t p_completion_kind = PlayFabLobby::UPDATE_COMPLETED);
     Signal _set_member_properties_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_properties);
     Signal _leave_lobby_async(const Ref<PlayFabLobby> &p_lobby);
+    Signal _force_remove_lobby_member_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_target_entity_key, bool p_prevent_rejoin);
     Signal _refresh_match_ticket_async(const Ref<PlayFabMatchTicket> &p_ticket);
     Signal _cancel_match_ticket_async(const Ref<PlayFabMatchTicket> &p_ticket);
 

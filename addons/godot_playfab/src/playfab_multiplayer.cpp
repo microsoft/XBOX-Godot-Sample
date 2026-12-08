@@ -712,6 +712,10 @@ struct PlayFabMultiplayer::PendingOperation {
     Dictionary local_member_property_update;
     bool has_local_member_property_update = false;
     bool replace_local_member_properties = false;
+    // Owned copy of the force-remove target so the native key stays valid for
+    // the whole call.
+    std::string target_entity_id;
+    std::string target_entity_type;
     Ref<PlayFabResult> shutdown_result;
 };
 
@@ -981,6 +985,34 @@ bool PlayFabLobbyJoinConfig::_test_supports_restrict_invites_to_lobby_owner() co
 }
 #endif
 
+void PlayFabLobbySearchFriendsFilter::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_include_steam_friends"), &PlayFabLobbySearchFriendsFilter::get_include_steam_friends);
+    ClassDB::bind_method(D_METHOD("set_include_steam_friends", "include"), &PlayFabLobbySearchFriendsFilter::set_include_steam_friends);
+    ClassDB::bind_method(D_METHOD("get_include_facebook_friends"), &PlayFabLobbySearchFriendsFilter::get_include_facebook_friends);
+    ClassDB::bind_method(D_METHOD("set_include_facebook_friends", "include"), &PlayFabLobbySearchFriendsFilter::set_include_facebook_friends);
+    ClassDB::bind_method(D_METHOD("get_xbox_friends_token"), &PlayFabLobbySearchFriendsFilter::get_xbox_friends_token);
+    ClassDB::bind_method(D_METHOD("set_xbox_friends_token", "token"), &PlayFabLobbySearchFriendsFilter::set_xbox_friends_token);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "include_steam_friends"), "set_include_steam_friends", "get_include_steam_friends");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "include_facebook_friends"), "set_include_facebook_friends", "get_include_facebook_friends");
+    // PROPERTY_USAGE_NONE keeps the secret token out of inspectors and
+    // serialization while it stays readable from script.
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "xbox_friends_token", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_xbox_friends_token", "get_xbox_friends_token");
+}
+
+String PlayFabLobbySearchFriendsFilter::_to_string() const {
+    return vformat("<PlayFabLobbySearchFriendsFilter steam=%s facebook=%s xbox_token=%s>",
+            m_include_steam_friends ? "true" : "false",
+            m_include_facebook_friends ? "true" : "false",
+            m_xbox_friends_token.is_empty() ? "unset" : "set");
+}
+
+bool PlayFabLobbySearchFriendsFilter::get_include_steam_friends() const { return m_include_steam_friends; }
+void PlayFabLobbySearchFriendsFilter::set_include_steam_friends(bool p_include) { m_include_steam_friends = p_include; }
+bool PlayFabLobbySearchFriendsFilter::get_include_facebook_friends() const { return m_include_facebook_friends; }
+void PlayFabLobbySearchFriendsFilter::set_include_facebook_friends(bool p_include) { m_include_facebook_friends = p_include; }
+String PlayFabLobbySearchFriendsFilter::get_xbox_friends_token() const { return m_xbox_friends_token; }
+void PlayFabLobbySearchFriendsFilter::set_xbox_friends_token(const String &p_token) { m_xbox_friends_token = p_token; }
+
 void PlayFabLobbySearchConfig::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_filter"), &PlayFabLobbySearchConfig::get_filter);
     ClassDB::bind_method(D_METHOD("set_filter", "filter"), &PlayFabLobbySearchConfig::set_filter);
@@ -988,9 +1020,12 @@ void PlayFabLobbySearchConfig::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_order_by", "order_by"), &PlayFabLobbySearchConfig::set_order_by);
     ClassDB::bind_method(D_METHOD("get_max_results"), &PlayFabLobbySearchConfig::get_max_results);
     ClassDB::bind_method(D_METHOD("set_max_results", "max_results"), &PlayFabLobbySearchConfig::set_max_results);
+    ClassDB::bind_method(D_METHOD("get_friends_filter"), &PlayFabLobbySearchConfig::get_friends_filter);
+    ClassDB::bind_method(D_METHOD("set_friends_filter", "friends_filter"), &PlayFabLobbySearchConfig::set_friends_filter);
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "filter"), "set_filter", "get_filter");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "order_by"), "set_order_by", "get_order_by");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "max_results"), "set_max_results", "get_max_results");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "friends_filter", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabLobbySearchFriendsFilter"), "set_friends_filter", "get_friends_filter");
 }
 
 String PlayFabLobbySearchConfig::get_filter() const { return m_filter; }
@@ -999,6 +1034,8 @@ String PlayFabLobbySearchConfig::get_order_by() const { return m_order_by; }
 void PlayFabLobbySearchConfig::set_order_by(const String &p_order_by) { m_order_by = p_order_by; }
 int64_t PlayFabLobbySearchConfig::get_max_results() const { return m_max_results; }
 void PlayFabLobbySearchConfig::set_max_results(int64_t p_max_results) { m_max_results = p_max_results; }
+Ref<PlayFabLobbySearchFriendsFilter> PlayFabLobbySearchConfig::get_friends_filter() const { return m_friends_filter; }
+void PlayFabLobbySearchConfig::set_friends_filter(const Ref<PlayFabLobbySearchFriendsFilter> &p_friends_filter) { m_friends_filter = p_friends_filter; }
 
 void PlayFabMatchmakingMember::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_user"), &PlayFabMatchmakingMember::get_user);
@@ -1136,6 +1173,7 @@ void PlayFabLobbySummary::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_member_count"), &PlayFabLobbySummary::get_member_count);
     ClassDB::bind_method(D_METHOD("get_search_properties"), &PlayFabLobbySummary::get_search_properties);
     ClassDB::bind_method(D_METHOD("get_lobby_properties"), &PlayFabLobbySummary::get_lobby_properties);
+    ClassDB::bind_method(D_METHOD("get_friends"), &PlayFabLobbySummary::get_friends);
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "lobby_id"), "", "get_lobby_id");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "connection_string"), "", "get_connection_string");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "owner_entity_key"), "", "get_owner_entity_key");
@@ -1143,7 +1181,11 @@ void PlayFabLobbySummary::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "member_count"), "", "get_member_count");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "search_properties"), "", "get_search_properties");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "lobby_properties"), "", "get_lobby_properties");
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "friends"), "", "get_friends");
 }
+
+void PlayFabLobbySummary::set_friends(const Array &p_friends) { m_friends = p_friends; }
+Array PlayFabLobbySummary::get_friends() const { return m_friends; }
 
 void PlayFabLobbySummary::set_snapshot(
         const String &p_lobby_id,
@@ -1301,6 +1343,7 @@ void PlayFabLobby::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_member_properties_async", "properties"), &PlayFabLobby::set_member_properties_async);
     ClassDB::bind_method(D_METHOD("set_membership_lock_async", "membership_lock"), &PlayFabLobby::set_membership_lock_async);
     ClassDB::bind_method(D_METHOD("post_update_async", "update"), &PlayFabLobby::post_update_async);
+    ClassDB::bind_method(D_METHOD("force_remove_member_async", "target_entity_key", "prevent_rejoin"), &PlayFabLobby::force_remove_member_async);
     ClassDB::bind_method(D_METHOD("leave_async"), &PlayFabLobby::leave_async);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     ClassDB::bind_method(D_METHOD("_test_seed_local_member", "entity_key", "properties"), &PlayFabLobby::_test_seed_local_member);
@@ -1644,6 +1687,12 @@ Signal PlayFabLobby::set_member_properties_async(const Dictionary &p_properties)
         return detached_error_signal(E_INVALIDARG, "invalid_lobby", "set_member_properties_async requires a PlayFabLobby created or joined through PlayFab.multiplayer.");
     }
     return m_owner->_set_member_properties_async(Ref<PlayFabLobby>(this), p_properties);
+}
+Signal PlayFabLobby::force_remove_member_async(const Dictionary &p_target_entity_key, bool p_prevent_rejoin) {
+    if (m_owner == nullptr) {
+        return detached_error_signal(E_INVALIDARG, "invalid_lobby", "force_remove_member_async requires a PlayFabLobby created or joined through PlayFab.multiplayer.");
+    }
+    return m_owner->_force_remove_lobby_member_async(Ref<PlayFabLobby>(this), p_target_entity_key, p_prevent_rejoin);
 }
 Signal PlayFabLobby::leave_async() {
     if (m_owner == nullptr) {
@@ -2706,6 +2755,20 @@ Signal PlayFabMultiplayer::find_lobbies_async(const Ref<PlayFabUser> &p_user, co
     search_config.sortString = search->get_order_by().strip_edges().is_empty() ? nullptr : sort_utf8.get_data();
     search_config.clientSearchResultCount = &max_results;
 
+    // The token is a secret: keep it out of every error message and log.
+    PFLobbySearchFriendsFilter friends_filter = {};
+    CharString xbox_token_utf8;
+    const Ref<PlayFabLobbySearchFriendsFilter> requested_friends_filter = search->get_friends_filter();
+    if (requested_friends_filter.is_valid()) {
+        friends_filter.includeSteamFriends = requested_friends_filter->get_include_steam_friends();
+        friends_filter.includeFacebookFriends = requested_friends_filter->get_include_facebook_friends();
+        const String xbox_token = requested_friends_filter->get_xbox_friends_token().strip_edges();
+        if (!xbox_token.is_empty()) {
+            xbox_token_utf8 = xbox_token.utf8();
+            friends_filter.includeXboxFriendsToken = xbox_token_utf8.get_data();
+        }
+        search_config.friendsFilter = &friends_filter;
+    }
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
     PendingOperation *operation = _create_pending_operation(0, pending_signal);
 
@@ -2923,6 +2986,55 @@ Signal PlayFabMultiplayer::_leave_lobby_async(const Ref<PlayFabLobby> &p_lobby) 
     if (FAILED(hr)) {
         _release_pending_operation(operation);
         Ref<PlayFabResult> result = multiplayer_hresult_error(hr, "Failed to start leaving the PlayFab lobby.", "lobby_leave_start_failed");
+        pending_signal->complete_deferred(result);
+    }
+
+    return pending_signal->get_completed_signal();
+}
+
+Signal PlayFabMultiplayer::_force_remove_lobby_member_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_target_entity_key, bool p_prevent_rejoin) {
+    if (m_shutting_down) {
+        return _make_error_signal(E_ABORT, "shutting_down", "PlayFab Multiplayer operations cannot start while shutdown is in progress.");
+    }
+    if (!m_initialized || m_handle == nullptr) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+    if (!p_lobby.is_valid() || p_lobby->get_native_handle() == nullptr) {
+        return _make_error_signal(E_INVALIDARG, "invalid_lobby", "PlayFabLobby.force_remove_member_async requires a tracked PlayFabLobby.");
+    }
+
+    const Variant id_variant = p_target_entity_key.get("id", Variant());
+    const Variant type_variant = p_target_entity_key.get("type", Variant());
+    const bool id_is_string = id_variant.get_type() == Variant::STRING || id_variant.get_type() == Variant::STRING_NAME;
+    const bool type_is_string = type_variant.get_type() == Variant::STRING || type_variant.get_type() == Variant::STRING_NAME;
+    const String target_id = id_is_string ? String(id_variant).strip_edges() : String();
+    const String target_type = type_is_string ? String(type_variant).strip_edges() : String();
+    if (target_id.is_empty() || target_type.is_empty()) {
+        return _make_error_signal(E_INVALIDARG, "invalid_target", "force_remove_member_async requires a target entity key with non-empty String id and type values.");
+    }
+    const Ref<PlayFabUser> local_user = p_lobby->get_local_user();
+    if (local_user.is_valid()) {
+        const Dictionary local_key = local_user->get_entity_key();
+        if (String(local_key.get("id", String())) == target_id && String(local_key.get("type", String())) == target_type) {
+            return _make_error_signal(E_INVALIDARG, "invalid_target", "force_remove_member_async cannot remove the local member. Use leave_async() instead.");
+        }
+    }
+
+    Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
+    PendingOperation *operation = _create_pending_operation(PlayFabLobby::MEMBER_REMOVED, pending_signal);
+    operation->lobby = p_lobby;
+    operation->target_entity_id = std::string(target_id.utf8().get_data());
+    operation->target_entity_type = std::string(target_type.utf8().get_data());
+
+    PFEntityKey target_key = {};
+    target_key.id = operation->target_entity_id.c_str();
+    target_key.type = operation->target_entity_type.c_str();
+    // No client-side owner check: ownership can change while the request is
+    // in flight, so the service decides and the completion reports the result.
+    HRESULT hr = PFLobbyForceRemoveMember(p_lobby->get_native_handle(), &target_key, p_prevent_rejoin, operation);
+    if (FAILED(hr)) {
+        _release_pending_operation(operation);
+        Ref<PlayFabResult> result = multiplayer_hresult_error(hr, "Failed to start removing the PlayFab lobby member.", "lobby_force_remove_start_failed");
         pending_signal->complete_deferred(result);
     }
 
@@ -3498,6 +3610,13 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
                                 static_cast<int64_t>(search_result.currentMemberCount),
                                 search_properties,
                                 Dictionary());
+                        Array friends;
+                        if (search_result.friends != nullptr) {
+                            for (uint32_t friend_index = 0; friend_index < search_result.friendCount; ++friend_index) {
+                                friends.push_back(entity_key_to_dictionary(&search_result.friends[friend_index]));
+                            }
+                        }
+                        summary->set_friends(friends);
                         summaries.push_back(summary);
                     }
                 }
@@ -3531,6 +3650,22 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
                 }
                 _complete_pending_operation(operation, result);
                 _emit_lobby_change(completed_kind, lobby, result, updated_member);
+            } break;
+            case PFLobbyStateChangeType::ForceRemoveMemberCompleted: {
+                const auto *change = static_cast<const PFLobbyForceRemoveMemberCompletedStateChange *>(state_change);
+                PendingOperation *operation = static_cast<PendingOperation *>(change->asyncContext);
+                Ref<PlayFabLobby> lobby = operation != nullptr ? operation->lobby : _find_lobby(change->lobby);
+                // The member leaves the snapshot only through the native
+                // MemberRemoved change, never optimistically here.
+                if (lobby.is_valid() && lobby->get_native_handle() != nullptr) {
+                    lobby->refresh_snapshot();
+                }
+                Dictionary data;
+                data["target_entity_key"] = entity_key_to_dictionary(&change->targetMember);
+                Ref<PlayFabResult> result = SUCCEEDED(change->result)
+                        ? PlayFabResult::ok_result(lobby)
+                        : multiplayer_hresult_error(change->result, "PlayFab lobby member removal failed.", "lobby_force_remove_failed", data);
+                _complete_pending_operation(operation, result);
             } break;
             case PFLobbyStateChangeType::LeaveLobbyCompleted: {
                 const auto *change = static_cast<const PFLobbyLeaveLobbyCompletedStateChange *>(state_change);

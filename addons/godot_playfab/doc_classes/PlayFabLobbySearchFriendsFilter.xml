@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PlayFabLobbySearchFriendsFilter" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Friends restriction for a PlayFab lobby search.
+	</brief_description>
+	<description>
+		Assign to [member PlayFabLobbySearchConfig.friends_filter] to make [method PlayFabMultiplayer.find_lobbies_async] return only lobbies owned by friends of the searching user. PlayFab friends are always included. Set the other fields to also include friends from external platforms. Friendships must be bidirectional for a lobby to match.
+		[codeblock]
+		var friends := PlayFabLobbySearchFriendsFilter.new()
+		friends.include_steam_friends = false
+		var config := PlayFabLobbySearchConfig.new()
+		config.friends_filter = friends
+		var result = await PlayFab.multiplayer.find_lobbies_async(user, config)
+		[/codeblock]
+	</description>
+	<tutorials></tutorials>
+	<methods></methods>
+	<members>
+		<member name="include_steam_friends" type="bool" setter="set_include_steam_friends" getter="get_include_steam_friends" default="false">When [code]true[/code], include Steam friends linked to PlayFab.</member>
+		<member name="include_facebook_friends" type="bool" setter="set_include_facebook_friends" getter="get_include_facebook_friends" default="false">When [code]true[/code], include Facebook friends linked to PlayFab.</member>
+		<member name="xbox_friends_token" type="String" setter="set_xbox_friends_token" getter="get_xbox_friends_token" default="&quot;&quot;">Optional Xbox Live token used to include Xbox friends. An empty or whitespace-only value means no Xbox friends. This value is a secret: it is not saved with the object, not shown in the inspector, and not written to logs, error messages, or [method Object.to_string] output.</member>
+	</members>
+	<signals></signals>
+	<constants></constants>
+</class>

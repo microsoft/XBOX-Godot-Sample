@@ -213,6 +213,34 @@ func test_multiplayer_config_and_wrapper_contract() -> void:
 		search_config.max_results = 5
 		assert_eq(search_config.filter, "string_key1 eq 'contract'", "PlayFabLobbySearchConfig.filter setter")
 		assert_eq(search_config.max_results, 5, "PlayFabLobbySearchConfig.max_results setter")
+		assert_null(search_config.friends_filter, "PlayFabLobbySearchConfig.friends_filter defaults to null (no friends restriction)")
+
+	var friends_filter = instantiate_class("PlayFabLobbySearchFriendsFilter")
+	assert_object_is(friends_filter, "PlayFabLobbySearchFriendsFilter", "PlayFabLobbySearchFriendsFilter can be instantiated")
+	if friends_filter != null and search_config != null:
+		assert_false(friends_filter.include_steam_friends, "PlayFabLobbySearchFriendsFilter.include_steam_friends defaults to false")
+		assert_false(friends_filter.include_facebook_friends, "PlayFabLobbySearchFriendsFilter.include_facebook_friends defaults to false")
+		assert_eq(friends_filter.xbox_friends_token, "", "PlayFabLobbySearchFriendsFilter.xbox_friends_token defaults to empty")
+		friends_filter.include_steam_friends = true
+		friends_filter.include_facebook_friends = true
+		friends_filter.xbox_friends_token = "contract-secret-token"
+		assert_true(friends_filter.include_steam_friends, "PlayFabLobbySearchFriendsFilter.include_steam_friends setter")
+		assert_true(friends_filter.include_facebook_friends, "PlayFabLobbySearchFriendsFilter.include_facebook_friends setter")
+		assert_eq(friends_filter.xbox_friends_token, "contract-secret-token", "PlayFabLobbySearchFriendsFilter.xbox_friends_token setter")
+		assert_false(str(friends_filter).contains("contract-secret-token"), "PlayFabLobbySearchFriendsFilter.to_string() does not expose the Xbox token")
+		var token_property_usage := -1
+		for property in friends_filter.get_property_list():
+			if property.get("name", "") == "xbox_friends_token":
+				token_property_usage = int(property.get("usage", -1))
+		assert_eq(token_property_usage & PROPERTY_USAGE_STORAGE, 0, "PlayFabLobbySearchFriendsFilter.xbox_friends_token is not serialized")
+		search_config.friends_filter = friends_filter
+		assert_eq(search_config.friends_filter, friends_filter, "PlayFabLobbySearchConfig.friends_filter setter")
+		search_config.friends_filter = null
+		assert_null(search_config.friends_filter, "PlayFabLobbySearchConfig.friends_filter can be cleared")
+
+	var lobby_summary = instantiate_class("PlayFabLobbySummary")
+	if lobby_summary != null:
+		assert_eq(lobby_summary.friends, [], "PlayFabLobbySummary.friends defaults to empty")
 
 	var matchmaking_member = instantiate_class("PlayFabMatchmakingMember")
 	assert_object_is(matchmaking_member, "PlayFabMatchmakingMember", "PlayFabMatchmakingMember can be instantiated")
@@ -679,6 +707,8 @@ func test_multiplayer_not_initialized_failures() -> void:
 		await _assert_signal_error(detached_lobby.set_properties_async({"map": "arena"}), "invalid_lobby", "Detached PlayFabLobby.set_properties_async() reports invalid_lobby")
 		await _assert_signal_error(detached_lobby.set_member_properties_async({"ready": "true"}), "invalid_lobby", "Detached PlayFabLobby.set_member_properties_async() reports invalid_lobby")
 		await _assert_signal_error(detached_lobby.leave_async(), "invalid_lobby", "Detached PlayFabLobby.leave_async() reports invalid_lobby")
+		assert_has_method_named(detached_lobby, "force_remove_member_async")
+		await _assert_signal_error(detached_lobby.force_remove_member_async({"id": "remote", "type": "title_player_account"}, true), "invalid_lobby", "Detached PlayFabLobby.force_remove_member_async() reports invalid_lobby")
 		for update_method_name in ["post_update_async", "set_search_properties_async", "set_membership_lock_async"]:
 			assert_has_method_named(detached_lobby, update_method_name)
 		await _assert_signal_error(detached_lobby.post_update_async(instantiate_class("PlayFabLobbyUpdateConfig")), "invalid_lobby", "Detached PlayFabLobby.post_update_async() reports invalid_lobby")
