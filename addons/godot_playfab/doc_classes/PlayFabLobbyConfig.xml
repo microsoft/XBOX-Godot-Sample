@@ -9,7 +9,7 @@
 	<tutorials></tutorials>
 	<methods></methods>
 	<members>
-		<member name="max_players" type="int" setter="set_max_players" getter="get_max_players">Maximum lobby member count.</member>
+		<member name="max_players" type="int" setter="set_max_players" getter="get_max_players">Maximum lobby member count. The value goes to the native API unchanged; the service accepts [code]2[/code] to [code]128[/code]. A value below 0 or above 4294967295 fails with [code]invalid_max_players[/code].</member>
 		<member name="access_policy" type="int" setter="set_access_policy" getter="get_access_policy">Lobby visibility; use [code]ACCESS_POLICY_*[/code] constants.</member>
 		<member name="owner_migration_policy" type="int" setter="set_owner_migration_policy" getter="get_owner_migration_policy">Owner migration behavior; use [code]OWNER_MIGRATION_*[/code] constants.</member>
 		<member name="search_properties" type="Dictionary" setter="set_search_properties" getter="get_search_properties">String properties indexed for lobby search. Visible to anyone who can discover the lobby through [code]find_lobbies_async[/code] for this lobby's [code]access_policy[/code] audience, and returned on [PlayFabLobbySummary]. After create, update via [method PlayFabLobby.set_search_properties_async] or [member PlayFabLobbyUpdateConfig.search_properties] (owner only). PlayFab search keys must use reserved names like [code]string_key1[/code] or [code]number_key1[/code]; they are the only keys that may appear in [code]find_lobbies_async[/code] filter expressions.</member>
