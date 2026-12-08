@@ -41,6 +41,10 @@ public:
     PlayFabUser();
     ~PlayFabUser();
 
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    void _test_set_entity_key(const Dictionary &p_entity_key);
+#endif
+
     uint64_t get_local_id() const;
     String get_custom_id() const;
     String get_entity_id() const;

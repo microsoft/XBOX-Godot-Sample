@@ -1998,6 +1998,11 @@ void PlayFabMultiplayer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_lobby", "lobby_id"), &PlayFabMultiplayer::get_lobby);
     ClassDB::bind_method(D_METHOD("get_match_tickets"), &PlayFabMultiplayer::get_match_tickets);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
+    ClassDB::bind_method(D_METHOD("_test_begin_force_remove_fixture", "local_entity_key"), &PlayFabMultiplayer::_test_begin_force_remove_fixture);
+    ClassDB::bind_method(D_METHOD("_test_set_force_remove_start_hresult", "hresult"), &PlayFabMultiplayer::_test_set_force_remove_start_hresult);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_snapshot"), &PlayFabMultiplayer::_test_force_remove_snapshot);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_member_removed", "lobby", "entity_key"), &PlayFabMultiplayer::_test_force_remove_member_removed);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_member_completed", "lobby", "hresult"), &PlayFabMultiplayer::_test_force_remove_member_completed);
     ClassDB::bind_method(D_METHOD("_test_enqueue_shutdown_pending"), &PlayFabMultiplayer::_test_enqueue_shutdown_pending);
     ClassDB::bind_method(D_METHOD("_test_set_cleanup_failure", "fail"), &PlayFabMultiplayer::_test_set_cleanup_failure);
     ClassDB::bind_method(D_METHOD("_test_pending_operation_count"), &PlayFabMultiplayer::_test_pending_operation_count);
@@ -2499,6 +2504,16 @@ void PlayFabMultiplayer::shutdown() {
     std::vector<PFLobbyHandle> leave_requested;
     auto request_lobby_leaves = [&]() {
         std::vector<Ref<PlayFabLobby>> lobbies_snapshot = m_lobbies;
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+        if (m_test_force_remove_fixture) {
+            for (const Ref<PlayFabLobby> &lobby : lobbies_snapshot) {
+                if (lobby.is_valid()) {
+                    lobby->mark_disconnected();
+                }
+            }
+            return;
+        }
+#endif
         for (const Ref<PlayFabLobby> &lobby : lobbies_snapshot) {
             if (!lobby.is_valid() || lobby->is_disconnected() || lobby->get_native_handle() == nullptr) {
                 continue;
@@ -3108,6 +3123,11 @@ Signal PlayFabMultiplayer::_leave_lobby_async(const Ref<PlayFabLobby> &p_lobby) 
     }
 
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_test_force_remove_fixture) {
+        m_test_force_remove_signals.push_back(pending_signal);
+    }
+#endif
     PendingOperation *operation = _create_pending_operation(PlayFabLobby::MEMBER_REMOVED, pending_signal);
     operation->lobby = p_lobby;
 
@@ -3126,9 +3146,18 @@ Signal PlayFabMultiplayer::_force_remove_lobby_member_async(const Ref<PlayFabLob
     if (m_shutting_down) {
         return _make_error_signal(E_ABORT, "shutting_down", "PlayFab Multiplayer operations cannot start while shutdown is in progress.");
     }
-    if (!m_initialized || m_handle == nullptr) {
+    if (!m_initialized) {
         return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
     }
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_handle == nullptr && !m_test_force_remove_fixture) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+#else
+    if (m_handle == nullptr) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+#endif
     if (!p_lobby.is_valid() || p_lobby->get_native_handle() == nullptr) {
         return _make_error_signal(E_INVALIDARG, "invalid_lobby", "PlayFabLobby.force_remove_member_async requires a tracked PlayFabLobby.");
     }
@@ -3161,7 +3190,17 @@ Signal PlayFabMultiplayer::_force_remove_lobby_member_async(const Ref<PlayFabLob
     target_key.type = operation->target_entity_type.c_str();
     // No client-side owner check: ownership can change while the request is
     // in flight, so the service decides and the completion reports the result.
-    HRESULT hr = PFLobbyForceRemoveMember(p_lobby->get_native_handle(), &target_key, p_prevent_rejoin, operation);
+    HRESULT hr = S_OK;
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_test_force_remove_fixture) {
+        ++m_test_force_remove_starts;
+        m_test_force_remove_prevent_rejoin = p_prevent_rejoin;
+        hr = m_test_force_remove_start_hresult;
+    } else
+#endif
+    {
+        hr = PFLobbyForceRemoveMember(p_lobby->get_native_handle(), &target_key, p_prevent_rejoin, operation);
+    }
     if (FAILED(hr)) {
         _release_pending_operation(operation);
         Ref<PlayFabResult> result = multiplayer_hresult_error(hr, "Failed to start removing the PlayFab lobby member.", "lobby_force_remove_start_failed");
@@ -3394,6 +3433,101 @@ void PlayFabMultiplayer::_test_set_cleanup_failure(bool p_fail) {
     m_test_cleanup_failure = p_fail;
 }
 
+Ref<PlayFabLobby> PlayFabMultiplayer::_test_begin_force_remove_fixture(const Dictionary &p_local_entity_key) {
+    ERR_FAIL_COND_V_MSG(
+            m_owner != nullptr || m_handle != nullptr || m_initialized || m_processing_state_changes ||
+                    !m_lobbies.empty() || !m_pending_operations.empty() || !m_pending_operations_deferred_delete.empty(),
+            Ref<PlayFabLobby>(),
+            "Force-remove fixtures require an idle, detached PlayFabMultiplayer service.");
+    ERR_FAIL_COND_V_MSG(
+            String(p_local_entity_key.get("id", String())).is_empty() ||
+                    String(p_local_entity_key.get("type", String())).is_empty(),
+            Ref<PlayFabLobby>(),
+            "Force-remove fixtures require a local entity key.");
+
+    m_test_force_remove_fixture = true;
+    m_test_force_remove_start_hresult = S_OK;
+    m_test_force_remove_starts = 0;
+    m_test_force_remove_prevent_rejoin = false;
+    m_initialized = true;
+    m_shutting_down = false;
+    ++m_dispatch_generation;
+
+    Ref<PlayFabUser> local_user;
+    local_user.instantiate();
+    local_user->_test_set_entity_key(p_local_entity_key);
+
+    Ref<PlayFabLobby> lobby;
+    lobby.instantiate();
+    lobby->set_owner(this);
+    lobby->adopt_handle(
+            reinterpret_cast<PFLobbyHandle>(&m_test_force_remove_lobby_handle_storage),
+            local_user);
+    Dictionary remote_entity_key;
+    remote_entity_key["id"] = "remote-member";
+    remote_entity_key["type"] = "title_player_account";
+    lobby->_test_seed_local_member(remote_entity_key, Dictionary());
+    _track_lobby(lobby);
+    return lobby;
+}
+
+void PlayFabMultiplayer::_test_set_force_remove_start_hresult(int64_t p_hresult) {
+    ERR_FAIL_COND(!m_test_force_remove_fixture);
+    m_test_force_remove_start_hresult = static_cast<HRESULT>(static_cast<uint32_t>(p_hresult));
+}
+
+Dictionary PlayFabMultiplayer::_test_force_remove_snapshot() const {
+    Dictionary result;
+    result["starts"] = m_test_force_remove_starts;
+    result["prevent_rejoin"] = m_test_force_remove_prevent_rejoin;
+    result["pending"] = _test_pending_operation_count();
+    return result;
+}
+
+void PlayFabMultiplayer::_test_force_remove_member_removed(
+        const Ref<PlayFabLobby> &p_lobby,
+        const Dictionary &p_entity_key) {
+    ERR_FAIL_COND_MSG(!m_test_force_remove_fixture, "Force-remove state changes require an active fixture.");
+    ERR_FAIL_COND_MSG(p_lobby.is_null() || p_lobby->get_native_handle() == nullptr,
+            "Force-remove state changes require a live fixture lobby.");
+
+    const std::string entity_id = String(p_entity_key.get("id", String())).utf8().get_data();
+    const std::string entity_type = String(p_entity_key.get("type", String())).utf8().get_data();
+    PFLobbyMemberRemovedStateChange change = {};
+    change.stateChangeType = PFLobbyStateChangeType::MemberRemoved;
+    change.lobby = p_lobby->get_native_handle();
+    change.member.id = entity_id.c_str();
+    change.member.type = entity_type.c_str();
+    _process_lobby_member_removed(&change);
+}
+
+void PlayFabMultiplayer::_test_force_remove_member_completed(
+        const Ref<PlayFabLobby> &p_lobby,
+        int64_t p_hresult) {
+    ERR_FAIL_COND_MSG(!m_test_force_remove_fixture, "Force-remove state changes require an active fixture.");
+    ERR_FAIL_COND_MSG(p_lobby.is_null() || p_lobby->get_native_handle() == nullptr,
+            "Force-remove state changes require a live fixture lobby.");
+
+    PendingOperation *operation = nullptr;
+    for (PendingOperation *candidate : m_pending_operations) {
+        if (candidate != nullptr && candidate->kind == PlayFabLobby::MEMBER_REMOVED &&
+                candidate->lobby == p_lobby) {
+            operation = candidate;
+            break;
+        }
+    }
+    ERR_FAIL_COND_MSG(operation == nullptr, "Force-remove completion requires a pending operation.");
+
+    PFLobbyForceRemoveMemberCompletedStateChange change = {};
+    change.stateChangeType = PFLobbyStateChangeType::ForceRemoveMemberCompleted;
+    change.lobby = p_lobby->get_native_handle();
+    change.result = static_cast<HRESULT>(static_cast<uint32_t>(p_hresult));
+    change.targetMember.id = operation->target_entity_id.c_str();
+    change.targetMember.type = operation->target_entity_type.c_str();
+    change.asyncContext = operation;
+    _process_force_remove_member_completed(&change);
+}
+
 Signal PlayFabMultiplayer::_test_enqueue_shutdown_pending() {
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
     _create_pending_operation(0, pending_signal);
@@ -3622,6 +3756,50 @@ void PlayFabMultiplayer::_emit_ticket_change(
     emit_signal("state_changed", service_change);
 }
 
+void PlayFabMultiplayer::_process_lobby_member_removed(const PFLobbyMemberRemovedStateChange *p_change) {
+    Ref<PlayFabLobby> lobby = _find_lobby(p_change->lobby);
+    if (!lobby.is_valid()) {
+        return;
+    }
+
+    Ref<PlayFabLobbyMember> removed_member = lobby->find_member(entity_key_to_dictionary(&p_change->member));
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (!m_test_force_remove_fixture)
+#endif
+    {
+        lobby->refresh_snapshot();
+    }
+    _emit_lobby_change(
+            PlayFabLobby::MEMBER_REMOVED,
+            lobby,
+            PlayFabResult::ok_result(),
+            removed_member,
+            Dictionary(),
+            from_member_removed_reason(p_change->reason));
+}
+
+void PlayFabMultiplayer::_process_force_remove_member_completed(
+        const PFLobbyForceRemoveMemberCompletedStateChange *p_change) {
+    PendingOperation *operation = static_cast<PendingOperation *>(p_change->asyncContext);
+    Ref<PlayFabLobby> lobby = operation != nullptr ? operation->lobby : _find_lobby(p_change->lobby);
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (!m_test_force_remove_fixture)
+#endif
+    {
+        // The member leaves the snapshot only through the native MemberRemoved
+        // change, never optimistically on operation completion.
+        if (lobby.is_valid() && lobby->get_native_handle() != nullptr) {
+            lobby->refresh_snapshot();
+        }
+    }
+    Dictionary data;
+    data["target_entity_key"] = entity_key_to_dictionary(&p_change->targetMember);
+    Ref<PlayFabResult> result = SUCCEEDED(p_change->result)
+            ? PlayFabResult::ok_result(lobby)
+            : multiplayer_hresult_error(p_change->result, "PlayFab lobby member removal failed.", "lobby_force_remove_failed", data);
+    _complete_pending_operation(operation, result);
+}
+
 int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
     uint32_t state_change_count = 0;
     const PFLobbyStateChange *const *state_changes = nullptr;
@@ -3783,19 +3961,7 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
             } break;
             case PFLobbyStateChangeType::ForceRemoveMemberCompleted: {
                 const auto *change = static_cast<const PFLobbyForceRemoveMemberCompletedStateChange *>(state_change);
-                PendingOperation *operation = static_cast<PendingOperation *>(change->asyncContext);
-                Ref<PlayFabLobby> lobby = operation != nullptr ? operation->lobby : _find_lobby(change->lobby);
-                // The member leaves the snapshot only through the native
-                // MemberRemoved change, never optimistically here.
-                if (lobby.is_valid() && lobby->get_native_handle() != nullptr) {
-                    lobby->refresh_snapshot();
-                }
-                Dictionary data;
-                data["target_entity_key"] = entity_key_to_dictionary(&change->targetMember);
-                Ref<PlayFabResult> result = SUCCEEDED(change->result)
-                        ? PlayFabResult::ok_result(lobby)
-                        : multiplayer_hresult_error(change->result, "PlayFab lobby member removal failed.", "lobby_force_remove_failed", data);
-                _complete_pending_operation(operation, result);
+                _process_force_remove_member_completed(change);
             } break;
             case PFLobbyStateChangeType::LeaveLobbyCompleted: {
                 const auto *change = static_cast<const PFLobbyLeaveLobbyCompletedStateChange *>(state_change);
@@ -3847,21 +4013,7 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
             } break;
             case PFLobbyStateChangeType::MemberRemoved: {
                 const auto *change = static_cast<const PFLobbyMemberRemovedStateChange *>(state_change);
-                Ref<PlayFabLobby> lobby = _find_lobby(change->lobby);
-                if (lobby.is_valid()) {
-                    // Resolve the removed member from the pre-refresh snapshot —
-                    // after refresh_snapshot() the SDK has already dropped them
-                    // from the members list and their properties are emptied.
-                    Ref<PlayFabLobbyMember> removed_member = lobby->find_member(entity_key_to_dictionary(&change->member));
-                    lobby->refresh_snapshot();
-                    _emit_lobby_change(
-                            PlayFabLobby::MEMBER_REMOVED,
-                            lobby,
-                            PlayFabResult::ok_result(),
-                            removed_member,
-                            Dictionary(),
-                            from_member_removed_reason(change->reason));
-                }
+                _process_lobby_member_removed(change);
             } break;
             case PFLobbyStateChangeType::Updated: {
                 const auto *change = static_cast<const PFLobbyUpdatedStateChange *>(state_change);

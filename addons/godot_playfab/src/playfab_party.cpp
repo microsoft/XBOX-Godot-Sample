@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <random>
 #include <string>
 
@@ -1704,6 +1705,16 @@ Ref<PlayFabResult> PlayFabPartyNetwork::get_peer_statistics(int64_t p_peer_id, c
             requested.push_back(k_statistics[value].statistic);
             keys.push_back(k_statistics[value].key);
         }
+    }
+
+    if (p_peer_id <= 0 || p_peer_id > std::numeric_limits<int32_t>::max()) {
+        Dictionary data;
+        data["peer_id"] = p_peer_id;
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                PARTY_PEER_NOT_CONNECTED,
+                vformat("PlayFabPartyNetwork.get_peer_statistics() does not know peer %d. The peer is not connected or has left.", p_peer_id),
+                data);
     }
 
     if (m_native_network == nullptr || m_native_local_endpoint == nullptr || m_local_peer.is_null()) {

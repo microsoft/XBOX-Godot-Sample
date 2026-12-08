@@ -776,13 +776,26 @@ private:
             const Ref<PlayFabLobbyMember> &p_member = Ref<PlayFabLobbyMember>(),
             const Dictionary &p_properties = Dictionary(),
             int64_t p_reason = PlayFabLobbyStateChange::REASON_NONE);
+    void _process_lobby_member_removed(const PFLobbyMemberRemovedStateChange *p_change);
+    void _process_force_remove_member_completed(const PFLobbyForceRemoveMemberCompletedStateChange *p_change);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     bool m_test_cleanup_failure = false;
+    bool m_test_force_remove_fixture = false;
+    HRESULT m_test_force_remove_start_hresult = S_OK;
+    int64_t m_test_force_remove_starts = 0;
+    bool m_test_force_remove_prevent_rejoin = false;
+    uint8_t m_test_force_remove_lobby_handle_storage = 0;
+    std::vector<Ref<PlayFabPendingSignal>> m_test_force_remove_signals;
     bool m_test_matchmaking_fixture = false;
     HRESULT m_test_match_ticket_cancel_result = S_OK;
     int64_t m_test_match_ticket_cancel_starts = 0;
     int64_t m_test_match_ticket_destroys = 0;
     void _test_set_cleanup_failure(bool p_fail);
+    Ref<PlayFabLobby> _test_begin_force_remove_fixture(const Dictionary &p_local_entity_key);
+    void _test_set_force_remove_start_hresult(int64_t p_hresult);
+    Dictionary _test_force_remove_snapshot() const;
+    void _test_force_remove_member_removed(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_entity_key);
+    void _test_force_remove_member_completed(const Ref<PlayFabLobby> &p_lobby, int64_t p_hresult);
     Signal _test_enqueue_shutdown_pending();
     int64_t _test_pending_operation_count() const;
     int64_t _test_join_match_ticket_readiness(int64_t p_status) const;

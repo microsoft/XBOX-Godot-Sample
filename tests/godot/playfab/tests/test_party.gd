@@ -512,6 +512,11 @@ func test_party_network_peer_statistics_errors() -> void:
 	assert_false(detached.ok, "Detached network does not report zero statistics")
 	assert_eq(detached.code, "party_resource_not_ready")
 
+	var out_of_range: Object = network.get_peer_statistics(4294967298)
+	assert_false(out_of_range.ok, "Out-of-range peer IDs do not alias connected peers")
+	assert_eq(out_of_range.code, "party_peer_not_connected")
+	assert_eq(out_of_range.data.peer_id, 4294967298)
+
 	for bad_value in [-1, 9]:
 		var invalid: Object = network.get_peer_statistics(2, PackedInt32Array([0, bad_value]))
 		assert_false(invalid.ok, "Unknown endpoint statistic %d is an error" % bad_value)
