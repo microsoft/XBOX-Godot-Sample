@@ -7,7 +7,6 @@ include_guard(GLOBAL)
 #
 #   gdk_require_ms_gdk()                  -- Xbox::* + Xbox::PlayFab*
 #   gdk_require_gameinput()               -- Microsoft::GameInput
-#   gdk_xsapi_thunks_dlls(OUT_VAR)        -- runtime DLLs to deploy
 #
 # The `ms-gdk` dependency can be satisfied from either of two sources:
 #
@@ -17,12 +16,10 @@ include_guard(GLOBAL)
 #
 #   - **installed GDK**: a developer's Microsoft GDK install on disk,
 #     typically at `C:\Program Files (x86)\Microsoft GDK\<version>\`.
-#     This module consumes the modern `windows\` subdirectory layout
-#     (`windows\include`, `windows\lib\x64`, `windows\bin\x64`) first
-#     shipped by the October 2025 GDK. Which edition to
-#     build against is chosen by `GDK_VERSION` from the pre-approved
-#     `GDK_SUPPORTED_VERSIONS` allowlist (see below); when unset, the oldest
-#     approved edition that is installed is used. The legacy `GRDK\` peer
+#     This module consumes the `windows\` subdirectory layout
+#     (`windows\include`, `windows\lib\x64`, `windows\bin\x64`) used by this
+#     branch's required GDK family. The newest installed update in that family
+#     is used. The legacy `GRDK\` peer
 #     layout (`ExtensionLibraries\*\Lib\x64\...`, per-library flat
 #     `Include\`) is **not** supported. Use the vcpkg source for older GDK
 #     versions.
@@ -90,37 +87,15 @@ features before this module runs.")
 set_property(CACHE GDK_DEPENDENCY_SOURCE PROPERTY STRINGS vcpkg installed)
 
 set(GDK_INSTALL_DIR "" CACHE PATH
-    "Optional path to a Microsoft GDK install. May point at the version root \
-(e.g. `C:/Program Files (x86)/Microsoft GDK/251001/`), its `windows/` subdir, \
-or its `GRDK/` peer (auto-redirected to the sibling `windows/`). Takes \
-precedence over GDK_VERSION. Only used when GDK_DEPENDENCY_SOURCE is \
-`installed`.")
+    "Optional path to a Microsoft GDK install. May point at the version root, \
+its `windows/` subdir, or its `GRDK/` peer (auto-redirected to the sibling \
+`windows/`). The install must match this branch's GDK family. Only used when \
+GDK_DEPENDENCY_SOURCE is `installed`.")
 
-# Pre-approved set of Microsoft GDK editions (6-digit, e.g. 251001 = October
-# 2025, 260400 = April 2026) that the installed-GDK source may build against.
-# Maintained in-repo: extend this default when a new edition is validated.
-# `GDK_VERSION` must name one of these unless `GDK_ALLOW_UNAPPROVED` is ON.
-set(GDK_SUPPORTED_VERSIONS "251001;251002;251003;260400;260401;260402;260403;260404" CACHE STRING
-    "Semicolon-separated list of pre-approved 6-digit Microsoft GDK editions \
-the installed-GDK source may select. GDK_VERSION must be one of these unless \
-GDK_ALLOW_UNAPPROVED is ON.")
-
-# Select a specific installed Microsoft GDK edition to build against. Empty
-# (default) selects the oldest edition from GDK_SUPPORTED_VERSIONS that is
-# actually installed -- the broadest-compatible baseline. Only used when
-# GDK_DEPENDENCY_SOURCE is `installed` and GDK_INSTALL_DIR is not set.
-set(GDK_VERSION "" CACHE STRING
-    "6-digit Microsoft GDK edition to build against (e.g. 251001). Must be a \
-member of GDK_SUPPORTED_VERSIONS unless GDK_ALLOW_UNAPPROVED is ON. Empty \
-selects the oldest approved edition that is installed. Ignored when \
-GDK_INSTALL_DIR is set.")
-
-# Escape hatch: when ON, GDK_VERSION may name an edition outside
-# GDK_SUPPORTED_VERSIONS (a warning is emitted instead of a hard error),
-# letting a developer build against an edition we have not pre-approved.
-option(GDK_ALLOW_UNAPPROVED
-    "Allow GDK_VERSION to name a Microsoft GDK edition not in GDK_SUPPORTED_VERSIONS (warns instead of failing)."
-    OFF)
+# The supported family is fixed by the branch.
+set(GDK_REQUIRED_FAMILY "2604")
+# The global include guard runs this once; siblings inherit the value from root.
+set(GDK_REQUIRED_FAMILY "${GDK_REQUIRED_FAMILY}" PARENT_SCOPE)
 
 set(GAMEINPUT_SOURCE "vcpkg" CACHE STRING
     "Source for the GameInput v3 dependency. One of: vcpkg, nuget. \
@@ -213,68 +188,61 @@ function(_gdk_normalize_install_path INPUT OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
 endfunction()
 
-# Validate an explicit GDK_VERSION value: must be a 6-digit edition, and a
-# member of GDK_SUPPORTED_VERSIONS unless GDK_ALLOW_UNAPPROVED is ON. Fails
-# loudly (or warns, with the escape hatch) so a typo'd or unvetted edition is
-# caught up front rather than surfacing as a confusing "no install found".
-function(_gdk_assert_version_value VERSION)
-    if(NOT VERSION MATCHES "^[0-9][0-9][0-9][0-9][0-9][0-9]$")
+# Read the SDK edition from grdk.h and require the family selected by this
+# branch. Do not infer the edition from an install directory name.
+function(_gdk_assert_gdk_family HEADER)
+    if(NOT EXISTS "${HEADER}")
         message(FATAL_ERROR
-            "GDK_VERSION='${VERSION}' is not a valid Microsoft GDK edition. "
-            "Expected a 6-digit edition such as 251001 (October 2025) or 260400 (April 2026).")
+            "GDK family mismatch: ${HEADER} is missing; use a ${GDK_REQUIRED_FAMILY} GDK install "
+            "or the release/<YYMM> branch for another family.")
     endif()
-    if(NOT VERSION IN_LIST GDK_SUPPORTED_VERSIONS)
-        if(GDK_ALLOW_UNAPPROVED)
-            message(WARNING
-                "GDK_VERSION='${VERSION}' is not in the pre-approved list "
-                "(GDK_SUPPORTED_VERSIONS='${GDK_SUPPORTED_VERSIONS}'). Proceeding because "
-                "GDK_ALLOW_UNAPPROVED is ON -- this edition has not been validated.")
-        else()
-            message(FATAL_ERROR
-                "GDK_VERSION='${VERSION}' is not a pre-approved Microsoft GDK edition.\n"
-                "Approved editions: ${GDK_SUPPORTED_VERSIONS}.\n"
-                "Pick one of those, or set -DGDK_ALLOW_UNAPPROVED=ON to build against an "
-                "unvetted edition at your own risk.")
-        endif()
+    file(STRINGS "${HEADER}" _edition_line REGEX "^[ \t]*#define[ \t]+_GRDK_EDITION[ \t]+[0-9]+")
+    string(REGEX MATCH "[0-9][0-9][0-9][0-9][0-9][0-9]" _edition "${_edition_line}")
+    if(NOT _edition)
+        message(FATAL_ERROR "GDK family mismatch: could not read _GRDK_EDITION from ${HEADER}.")
+    endif()
+    string(SUBSTRING "${_edition}" 0 4 _family)
+    if(NOT _family STREQUAL GDK_REQUIRED_FAMILY)
+        message(FATAL_ERROR
+            "GDK family mismatch: this branch requires family ${GDK_REQUIRED_FAMILY}, "
+            "but ${HEADER} reports edition ${_edition}. Use the matching "
+            "release/<YYMM> branch for another GDK family.")
     endif()
 endfunction()
 
-# Resolve a GDK install `windows/` subdir under an install root (e.g.
-# `%GameDK%` or `C:/Program Files (x86)/Microsoft GDK`). When GDK_VERSION is
-# set, only that edition's `<root>/<version>/windows` is considered. When
-# unset, the oldest edition from GDK_SUPPORTED_VERSIONS that is installed
-# under this root is chosen (favoring the broadest-compatible baseline).
-# Sets `<OUT_VAR>` to the resolved `windows/` path, or empty string.
-function(_gdk_pick_approved_version ROOT OUT_VAR)
+# Select the newest installed update in this branch's family under a root.
+# Sets <OUT_VAR> to its `windows/` path, or empty string.
+function(_gdk_pick_family_version ROOT OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
     if(NOT ROOT OR NOT EXISTS "${ROOT}")
         return()
     endif()
 
-    if(GDK_VERSION)
-        if(EXISTS "${ROOT}/${GDK_VERSION}/windows/include/XGameRuntime.h")
-            set(${OUT_VAR} "${ROOT}/${GDK_VERSION}/windows" PARENT_SCOPE)
-        endif()
-        return()
-    endif()
-
-    # Unset: oldest approved edition installed under this root. NATURAL sort
-    # orders editions numerically (251001 < 260400) regardless of digit count.
-    set(_approved ${GDK_SUPPORTED_VERSIONS})
-    list(SORT _approved COMPARE NATURAL)
-    foreach(_v IN LISTS _approved)
-        if(EXISTS "${ROOT}/${_v}/windows/include/XGameRuntime.h")
-            set(${OUT_VAR} "${ROOT}/${_v}/windows" PARENT_SCOPE)
-            return()
+    file(GLOB _candidates LIST_DIRECTORIES true "${ROOT}/*")
+    list(SORT _candidates COMPARE NATURAL ORDER DESCENDING)
+    foreach(_candidate IN LISTS _candidates)
+        set(_windows "${_candidate}/windows")
+        if(EXISTS "${_windows}/include/XGameRuntime.h")
+            set(_header "${_windows}/include/grdk.h")
+            if(EXISTS "${_header}")
+                file(STRINGS "${_header}" _edition_line REGEX "^[ \t]*#define[ \t]+_GRDK_EDITION[ \t]+[0-9]+")
+                string(REGEX MATCH "[0-9][0-9][0-9][0-9][0-9][0-9]" _edition "${_edition_line}")
+                if(_edition)
+                    string(SUBSTRING "${_edition}" 0 4 _family)
+                    if(_family STREQUAL GDK_REQUIRED_FAMILY)
+                        set(${OUT_VAR} "${_windows}" PARENT_SCOPE)
+                        return()
+                    endif()
+                endif()
+            endif()
         endif()
     endforeach()
 endfunction()
 
 # Discover a GDK install `windows/` path. Resolution order:
-#   1. GDK_INSTALL_DIR (explicit override -- wins over edition selection).
-#   2. The edition chosen by GDK_VERSION (or the oldest approved installed
-#      edition when GDK_VERSION is unset), searched under %GameDK%, the
-#      default install root, and the %GRDKLatest% install root.
+#   1. GDK_INSTALL_DIR (explicit override).
+#   2. The newest update in this branch's family, searched under %GameDK%,
+#      the default install root, and the %GRDKLatest% install root.
 # Returns empty string if none found.
 function(_gdk_discover_install_path OUT_VAR)
     set(${OUT_VAR} "" PARENT_SCOPE)
@@ -284,22 +252,18 @@ function(_gdk_discover_install_path OUT_VAR)
     if(GDK_INSTALL_DIR)
         _gdk_normalize_install_path("${GDK_INSTALL_DIR}" _normalized)
         if(_normalized)
+            _gdk_assert_gdk_family("${_normalized}/include/grdk.h")
             set(${OUT_VAR} "${_normalized}" PARENT_SCOPE)
             return()
         else()
             message(FATAL_ERROR
                 "GDK_INSTALL_DIR='${GDK_INSTALL_DIR}' does not look like a GDK install with "
                 "the modern `windows/` layout.\n"
-                "Expected a path to the version root (e.g. C:/Program Files (x86)/Microsoft GDK/251001/), "
+                "Expected a path to the version root, "
                 "its `windows/` subdir, or its `GRDK/` peer. The resolved `windows/` directory must "
-                "contain `include/XGameRuntime.h`. GDK editions older than the October 2025 GDK do not "
-                "ship this layout -- use -DGDK_DEPENDENCY_SOURCE=vcpkg instead.")
+                "contain `include/XGameRuntime.h`. Use -DGDK_DEPENDENCY_SOURCE=vcpkg if the "
+                "installed GDK does not provide this layout.")
         endif()
-    endif()
-
-    # 2. Edition selection (GDK_VERSION pinned, or oldest approved installed).
-    if(GDK_VERSION)
-        _gdk_assert_version_value("${GDK_VERSION}")
     endif()
 
     # Candidate install roots that hold `<edition>/windows/...` subdirs.
@@ -319,7 +283,7 @@ function(_gdk_discover_install_path OUT_VAR)
     list(REMOVE_DUPLICATES _roots)
 
     foreach(_root IN LISTS _roots)
-        _gdk_pick_approved_version("${_root}" _win)
+        _gdk_pick_family_version("${_root}" _win)
         if(_win)
             set(${OUT_VAR} "${_win}" PARENT_SCOPE)
             return()
@@ -338,7 +302,7 @@ endfunction()
 # (tracked via _GDK_RESOLVED_FOR_INPUT). Without this, switching presets
 # in the same build dir would silently keep the prior resolution.
 function(_gdk_resolve_dependency_source)
-    set(_input_signature "${GDK_DEPENDENCY_SOURCE}|${GDK_INSTALL_DIR}|${GDK_VERSION}|${GDK_SUPPORTED_VERSIONS}|${GDK_ALLOW_UNAPPROVED}|$ENV{GRDKLatest}|$ENV{GameDK}")
+    set(_input_signature "${GDK_DEPENDENCY_SOURCE}|${GDK_INSTALL_DIR}|${GDK_REQUIRED_FAMILY}|$ENV{GRDKLatest}|$ENV{GameDK}")
     if(_GDK_RESOLVED_SOURCE AND _GDK_RESOLVED_FOR_INPUT STREQUAL "${_input_signature}")
         return()
     endif()
@@ -354,18 +318,11 @@ function(_gdk_resolve_dependency_source)
     if(_source STREQUAL "installed")
         _gdk_discover_install_path(_win)
         if(NOT _win)
-            if(GDK_VERSION)
-                set(_sel_desc "GDK_VERSION='${GDK_VERSION}'")
-            else()
-                set(_sel_desc "the oldest approved edition (GDK_SUPPORTED_VERSIONS='${GDK_SUPPORTED_VERSIONS}')")
-            endif()
             message(FATAL_ERROR
-                "GDK_DEPENDENCY_SOURCE=installed was requested but no matching GDK install was "
-                "found for ${_sel_desc}.\n"
+                "GDK_DEPENDENCY_SOURCE=installed was requested but no GDK from family ${GDK_REQUIRED_FAMILY} was found.\n"
                 "Looked for `<root>/<edition>/windows/include/XGameRuntime.h` under %GameDK%, "
                 "`C:/Program Files (x86)/Microsoft GDK`, and the %GRDKLatest% root.\n"
-                "Install one of the approved editions (e.g. `winget install --id Microsoft.Gaming.GDK --exact`), "
-                "select an installed edition with -DGDK_VERSION=<edition>, point at it with "
+                "Install an update in the ${GDK_REQUIRED_FAMILY} family, point at it with "
                 "-DGDK_INSTALL_DIR=<path>, or use the default vcpkg preset "
                 "(-DGDK_DEPENDENCY_SOURCE=vcpkg).")
         endif()
@@ -381,21 +338,15 @@ function(_gdk_resolve_dependency_source)
 endfunction()
 
 # Resolve the Xbox Services (XSAPI) C static lib + its Debug sibling under
-# `lib/x64`. Prefers the v143 (VS2022) variant and falls back to v142
-# (VS2019), which is binary-compatible (MSVC guarantees ABI compatibility
-# across VS2015-2022). The October 2025 GDK (251001) ships only the
-# v142 variant; April 2026 (260400) ships both. Sets `<OUT_LIB>` and
-# `<OUT_DEBUG>` to full paths, or empty strings if neither variant is present.
+# `lib/x64`. Sets `<OUT_LIB>` and `<OUT_DEBUG>` to the v143 paths, or empty
+# strings if the installed GDK does not provide them.
 function(_gdk_resolve_xsapi_lib LIB_DIR OUT_LIB OUT_DEBUG)
     set(${OUT_LIB} "" PARENT_SCOPE)
     set(${OUT_DEBUG} "" PARENT_SCOPE)
-    foreach(_ts IN ITEMS 143 142)
-        if(EXISTS "${LIB_DIR}/Microsoft.Xbox.Services.${_ts}.C.lib")
-            set(${OUT_LIB} "${LIB_DIR}/Microsoft.Xbox.Services.${_ts}.C.lib" PARENT_SCOPE)
-            set(${OUT_DEBUG} "${LIB_DIR}/Microsoft.Xbox.Services.${_ts}.C.Debug.lib" PARENT_SCOPE)
-            return()
-        endif()
-    endforeach()
+    if(EXISTS "${LIB_DIR}/Microsoft.Xbox.Services.143.C.lib")
+        set(${OUT_LIB} "${LIB_DIR}/Microsoft.Xbox.Services.143.C.lib" PARENT_SCOPE)
+        set(${OUT_DEBUG} "${LIB_DIR}/Microsoft.Xbox.Services.143.C.Debug.lib" PARENT_SCOPE)
+    endif()
 endfunction()
 
 # Define the Xbox::* + Xbox::PlayFab* imported targets pointing at an
@@ -419,12 +370,12 @@ function(_gdk_define_installed_targets WIN_ROOT)
     set(_lib "${WIN_ROOT}/lib/x64")
     set(_bin "${WIN_ROOT}/bin/x64")
 
-    # Resolve the toolset-versioned XSAPI C lib (v143 preferred, v142 fallback).
+    # Resolve the VS2022 XSAPI C lib.
     _gdk_resolve_xsapi_lib("${_lib}" _xsapi_lib _xsapi_lib_debug)
     if(NOT _xsapi_lib)
         message(FATAL_ERROR
-            "Installed GDK at ${WIN_ROOT} has no Xbox Services C lib (looked for "
-            "Microsoft.Xbox.Services.143.C.lib then Microsoft.Xbox.Services.142.C.lib under "
+            "Installed GDK at ${WIN_ROOT} has no Xbox Services v143 C lib (looked for "
+            "Microsoft.Xbox.Services.143.C.lib under "
             "${_lib}). The install may be incomplete -- reinstall the full GDK or use "
             "-DGDK_DEPENDENCY_SOURCE=vcpkg.")
     endif()
@@ -441,9 +392,6 @@ function(_gdk_define_installed_targets WIN_ROOT)
         "${_inc}/XGameRuntime.h"
         "${_lib}/xgameruntime.lib"
         "${_xsapi_lib}"
-        "${_lib}/Microsoft.Xbox.Services.C.Thunks.lib"
-        "${_bin}/Microsoft.Xbox.Services.C.Thunks.dll"
-        "${_bin}/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
         "${_lib}/libHttpClient.lib"
         "${_bin}/libHttpClient.dll"
         "${_lib}/XCurl.lib"
@@ -486,8 +434,8 @@ function(_gdk_define_installed_targets WIN_ROOT)
         if(NOT EXISTS "${_f}")
             message(FATAL_ERROR
                 "Installed GDK at ${WIN_ROOT} is missing required file:\n  ${_f}\n"
-                "This usually means the install is incomplete or this GDK edition pre-dates the "
-                "`windows/` layout this addon expects (October 2025 or later). Reinstall the "
+                "This usually means the install is incomplete or does not provide the "
+                "`windows/` layout this addon expects. Reinstall the "
                 "full GDK from https://github.com/microsoft/GDK or switch to the vcpkg source with "
                 "-DGDK_DEPENDENCY_SOURCE=vcpkg.")
         endif()
@@ -521,11 +469,10 @@ function(_gdk_define_installed_targets WIN_ROOT)
         MAP_IMPORTED_CONFIG_RELWITHDEBINFO ""
         INTERFACE_INCLUDE_DIRECTORIES "${_inc}")
 
-    # Xbox::XSAPI (STATIC, v143 preferred / v142 fallback)
+    # Xbox::XSAPI (STATIC, VS2022)
     #
-    # _xsapi_lib was resolved above (prefers the v143 VS2022 variant, falls
-    # back to the v142 VS2019 variant for editions that ship only v142, e.g.
-    # the October 2025 GDK). CMAKE_MAP_IMPORTED_CONFIG_DEBUG=Release (set
+    # _xsapi_lib was resolved above from the v143 VS2022 variant.
+    # CMAKE_MAP_IMPORTED_CONFIG_DEBUG=Release (set
     # globally by the default preset and inherited by installed-gdk) maps the
     # Debug addon build to this Release lib, matching the vcpkg ms-gdk port's
     # behavior.
@@ -614,63 +561,6 @@ function(_gdk_define_installed_targets WIN_ROOT)
     endif()
 endfunction()
 
-# Backfill `Xbox::PlayFabGameSave` on the vcpkg path when the resolved
-# `ms-gdk` port did not export it.
-#
-# The October 2025 (2510.x) ms-gdk ports ship the PlayFab Game Save binaries
-# (`lib/PlayFabGameSave.lib` + `bin/PlayFabGameSave.dll`) and headers, but
-# their exported `ms-gdk-config.cmake` omits the `Xbox::PlayFabGameSave`
-# IMPORTED target -- that target was only added in the April 2026 (2604.x)
-# port. Without this backfill, godot_playfab (which links Xbox::PlayFabGameSave)
-# fails to configure against an October 2025 ms-gdk port even though the bits
-# are present.
-#
-# Mirrors the port's own single-location Xbox::PlayFab* target shape: the
-# PlayFab NuGet does not split Debug vs Release bits, so a single
-# IMPORTED_LOCATION/IMPORTED_IMPLIB (the release layout) is correct for every
-# config. The install prefix is derived from the always-present
-# Xbox::PlayFabCore target so this works regardless of triplet/install path.
-function(_gdk_backfill_vcpkg_playfab_gamesave)
-    if(TARGET Xbox::PlayFabGameSave)
-        return()
-    endif()
-    if(NOT TARGET Xbox::PlayFabCore)
-        return()
-    endif()
-
-    get_target_property(_implib Xbox::PlayFabCore IMPORTED_IMPLIB)
-    if(NOT _implib)
-        get_target_property(_implib Xbox::PlayFabCore IMPORTED_IMPLIB_RELEASE)
-    endif()
-    if(NOT _implib)
-        return()
-    endif()
-
-    get_filename_component(_lib_dir "${_implib}" DIRECTORY)
-    get_filename_component(_root "${_lib_dir}" DIRECTORY)
-    set(_gs_lib "${_root}/lib/PlayFabGameSave.lib")
-    set(_gs_dll "${_root}/bin/PlayFabGameSave.dll")
-
-    if(NOT (EXISTS "${_gs_lib}" AND EXISTS "${_gs_dll}"))
-        message(FATAL_ERROR
-            "The resolved ms-gdk vcpkg port did not export Xbox::PlayFabGameSave "
-            "and the PlayFab Game Save binaries were not found under '${_root}' "
-            "(expected lib/PlayFabGameSave.lib + bin/PlayFabGameSave.dll). This "
-            "edition of the ms-gdk port does not provide PlayFab Game Save; pin a "
-            "newer ms-gdk version or disable PlayFab (-DBUILD_GODOT_PLAYFAB=OFF).")
-    endif()
-
-    add_library(Xbox::PlayFabGameSave SHARED IMPORTED)
-    set_target_properties(Xbox::PlayFabGameSave PROPERTIES
-        IMPORTED_LOCATION "${_gs_dll}"
-        IMPORTED_IMPLIB "${_gs_lib}"
-        MAP_IMPORTED_CONFIG_MINSIZEREL ""
-        MAP_IMPORTED_CONFIG_RELWITHDEBINFO ""
-        INTERFACE_INCLUDE_DIRECTORIES "${_root}/include")
-    message(STATUS
-        "ms-gdk port omitted Xbox::PlayFabGameSave; backfilled from ${_root}/{lib,bin}")
-endfunction()
-
 # Require the GDK (Xbox::* + Xbox::PlayFab* targets). Dispatches on the
 # resolved source -- vcpkg's ms-gdk port or an installed GDK on disk.
 # Idempotent.
@@ -679,9 +569,22 @@ function(gdk_require_ms_gdk)
     if(_GDK_RESOLVED_SOURCE STREQUAL "vcpkg")
         _gdk_assert_vcpkg_toolchain()
         find_package(ms-gdk CONFIG REQUIRED)
-        if(BUILD_GODOT_PLAYFAB)
-            _gdk_backfill_vcpkg_playfab_gamesave()
+        if(NOT TARGET Xbox::GameRuntime)
+            message(FATAL_ERROR "The ms-gdk package did not define Xbox::GameRuntime.")
         endif()
+        get_target_property(_gdk_include_dirs Xbox::GameRuntime INTERFACE_INCLUDE_DIRECTORIES)
+        set(_gdk_grdk_header "")
+        foreach(_include_dir IN LISTS _gdk_include_dirs)
+            if(NOT _include_dir MATCHES "^\\$<" AND EXISTS "${_include_dir}/grdk.h")
+                set(_gdk_grdk_header "${_include_dir}/grdk.h")
+                break()
+            endif()
+        endforeach()
+        if(NOT _gdk_grdk_header)
+            message(FATAL_ERROR
+                "Could not find grdk.h through Xbox::GameRuntime. The ms-gdk package may be incomplete.")
+        endif()
+        _gdk_assert_gdk_family("${_gdk_grdk_header}")
     else() # installed
         _gdk_define_installed_targets("${_GDK_RESOLVED_WINDOWS_PATH}")
     endif()
@@ -799,39 +702,5 @@ function(gdk_require_gameinput)
         message(FATAL_ERROR
             "Invalid GAMEINPUT_SOURCE='${GAMEINPUT_SOURCE}'. "
             "Allowed values: vcpkg, nuget.")
-    endif()
-endfunction()
-
-# Absolute paths to the XSAPI Thunks DLLs that must be deployed alongside
-# the addon binaries. The Thunks DLLs are the XSAPI runtime bridge and
-# are not exposed as proper imported targets in either source.
-#
-# Usage:
-#   gdk_xsapi_thunks_dlls(OUT_VAR)
-#
-# Returns TWO paths in both modes -- the Release
-# `Microsoft.Xbox.Services.C.Thunks.dll` and the renamed Debug
-# `Microsoft.Xbox.Services.C.Thunks.Debug.dll`. Both ship in every config
-# because (a) CMAKE_MAP_IMPORTED_CONFIG_DEBUG=Release means the Debug
-# addon links Release `.lib` import entries which reference
-# `Microsoft.Xbox.Services.C.Thunks.dll`, and (b) XSAPI internals probe
-# for a `.Debug.dll` variant at runtime in Debug builds even though it
-# isn't a static import. Shipping both prevents a deterministic SIGSEGV
-# in xsapi teardown.
-function(gdk_xsapi_thunks_dlls OUT_VAR)
-    _gdk_resolve_dependency_source()
-    if(_GDK_RESOLVED_SOURCE STREQUAL "vcpkg")
-        if(NOT DEFINED VCPKG_INSTALLED_DIR)
-            message(FATAL_ERROR "VCPKG_INSTALLED_DIR is not set; call gdk_require_ms_gdk() first.")
-        endif()
-        set(${OUT_VAR}
-            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin/Microsoft.Xbox.Services.C.Thunks.dll"
-            "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
-            PARENT_SCOPE)
-    else() # installed
-        set(${OUT_VAR}
-            "${_GDK_RESOLVED_WINDOWS_PATH}/bin/x64/Microsoft.Xbox.Services.C.Thunks.dll"
-            "${_GDK_RESOLVED_WINDOWS_PATH}/bin/x64/Microsoft.Xbox.Services.C.Thunks.Debug.dll"
-            PARENT_SCOPE)
     endif()
 endfunction()

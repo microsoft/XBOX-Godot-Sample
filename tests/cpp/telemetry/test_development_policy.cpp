@@ -1,5 +1,7 @@
 #include "doctest.h"
-#include "../../../addons/initialization_telemetry/development_policy.h"
+#include "../../../addons/initialization_telemetry/telemetry_event.h"
+
+#include <initializer_list>
 
 using namespace initialization_telemetry;
 
@@ -14,13 +16,6 @@ DevelopmentEvidence unpackaged_debug() {
 }
 
 } // namespace
-
-TEST_CASE("initialization telemetry suppression treats any nonempty value as opt out") {
-    CHECK_FALSE(suppression_requested(L""));
-    for (const auto *value : {L"0", L"false", L" ", L"\t", L"1", L"true"}) {
-        CHECK(suppression_requested(value));
-    }
-}
 
 TEST_CASE("initialization telemetry requires positive development evidence") {
     auto evidence = unpackaged_debug();

@@ -8,6 +8,7 @@
 #   main.cpp              — lone TU defining DOCTEST_CONFIG_IMPLEMENT
 #   result_codes/         — pure HRESULT formatting helper coverage
 #   request_key/          — pure PlayFab request key-match helper coverage (Phase 2)
+#   telemetry/            — initialization telemetry policy and SdkComponentInitialized payload
 #   fuzz/                 — libFuzzer fuzz targets, guarded by GDK_BUILD_FUZZ_TARGETS
 #   fuzz_harness/         — GDExtension stub harness (Phase 3), linked by fuzz targets
 #   third_party/doctest/  — vendored upstream header (do not modify)
@@ -30,13 +31,13 @@ if(GDK_BUILD_TESTS)
             "${CMAKE_CURRENT_SOURCE_DIR}/result_codes/test_gdk_result_codes.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/result_codes/test_playfab_result_codes.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/request_key/test_playfab_request_key.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/initialization_telemetry/test_development_policy.cpp"
-            "${CMAKE_CURRENT_SOURCE_DIR}/initialization_telemetry/test_native_telemetry.cpp"
-            "${CMAKE_SOURCE_DIR}/addons/initialization_telemetry/native_telemetry.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/telemetry/test_development_policy.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/telemetry/test_telemetry_event.cpp"
             "${_GDK_RC_SRC}/xbox_result_codes_internal.cpp"
             "${_PF_RC_SRC}/playfab_result_codes_internal.cpp"
             "${_PF_RC_SRC}/playfab_request_key.cpp"
-        LINK_LIBS   godot::cpp advapi32 bcrypt
+            "${CMAKE_SOURCE_DIR}/addons/initialization_telemetry/telemetry_event.cpp"
+        LINK_LIBS   godot::cpp
         INCLUDES
             "${CMAKE_CURRENT_SOURCE_DIR}"
             "${_GDK_RC_SRC}"

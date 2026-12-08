@@ -1,8 +1,8 @@
 include(GodotExtensionCommon)
 include(GDKDependencies)
+include(XboxTelemetry)
 
 gdk_require_ms_gdk()
-gdk_xsapi_thunks_dlls(XSAPI_THUNKS_DLLS)
 
 add_library(godot_gdk SHARED
     src/register_types.cpp
@@ -40,19 +40,6 @@ add_library(godot_gdk SHARED
     src/xbox_game_save.cpp
     src/xbox_game_chat.cpp
     src/xbox_networking.cpp
-    ../initialization_telemetry/native_telemetry.cpp
-    ../initialization_telemetry/godot_telemetry.cpp
-)
-
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cfg")
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/plugin.cfg" _component_version REGEX "^version=\"[^\"]+\"$")
-string(REGEX REPLACE "^version=\"([^\"]+)\"$" "\\1" _component_version "${_component_version}")
-if(NOT _component_version MATCHES "^[0-9A-Za-z.+_-]+$")
-    message(FATAL_ERROR "godot_gdk/plugin.cfg must provide an ASCII component version")
-endif()
-target_compile_definitions(godot_gdk PRIVATE
-    "SDK_COMPONENT_ID=L\"godot_gdk\""
-    "SDK_COMPONENT_VERSION=L\"${_component_version}\""
 )
 
 target_include_directories(godot_gdk PRIVATE
@@ -66,15 +53,25 @@ target_link_libraries(godot_gdk PRIVATE
     Xbox::HTTPClient
     Xbox::GameChat2
     windowsapp
-    advapi32
-    bcrypt
 )
 
 godot_cpp_config_guard(godot_gdk)
 
 target_compile_definitions(godot_gdk PRIVATE _GAMING_DESKTOP)
 
+if(MSVC AND MSVC_VERSION GREATER_EQUAL 1950)
+    # C++/WinRT selects <experimental/coroutine> in C++17 mode. VS2026's STL
+    # rejects that header; C++20 selects the supported <coroutine> instead.
+    target_compile_features(godot_gdk PRIVATE cxx_std_20)
+endif()
+
 godot_addon_configure_target(
+    TARGET godot_gdk
+    ADDON_NAME godot_gdk
+    PROJECT_DIRS ${GODOT_GDK_PROJECT_DIRS}
+)
+
+initialization_telemetry_configure(
     TARGET godot_gdk
     ADDON_NAME godot_gdk
     PROJECT_DIRS ${GODOT_GDK_PROJECT_DIRS}
@@ -92,10 +89,9 @@ endif()
 
 # Runtime DLLs to deploy alongside the addon. `Xbox::XSAPI` transitively links
 # `Xbox::XCurl` (vcpkg ms-gdk port), which adds an import on XCurl.dll — ship
-# it. The Thunks DLLs are the XSAPI runtime bridge; they aren't proper imported
-# targets so we resolve their absolute paths explicitly via
-# gdk_xsapi_thunks_dlls. Both Debug- and Release-named variants ship in every
-# config (see comment on gdk_xsapi_thunks_dlls in cmake/GDKDependencies.cmake).
+# it. Xbox::XSAPI is static in both dependency sources and needs no Thunks
+# DLL. In particular, do not deploy the unused, non-redistributable Debug
+# Thunks dependency chain alongside this release-CRT addon.
 godot_addon_copy_runtime_files(
     TARGET godot_gdk
     ADDON_NAME godot_gdk
@@ -104,7 +100,6 @@ godot_addon_copy_runtime_files(
         "$<TARGET_FILE:Xbox::HTTPClient>"
         "$<TARGET_FILE:Xbox::XCurl>"
         "$<TARGET_FILE:Xbox::GameChat2>"
-        ${XSAPI_THUNKS_DLLS}
 )
 
 godot_addon_sync_files_to_sample(

@@ -220,8 +220,8 @@ PlayFabResult joined =
 
 The C# tutorial samples wrap these through optional
 `TutorialSupport.LobbyJoinConfig(...)` arguments. The canonical defaults,
-presence behavior, compile-time GDK edition gate, and Xbox-activity distinction
-are documented on the native `PlayFabLobbyJoinConfig` class.
+presence behavior, and Xbox-activity distinction are documented on the native
+`PlayFabLobbyJoinConfig` class.
 
 ## Parity guarantee
 

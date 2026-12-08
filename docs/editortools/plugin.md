@@ -86,8 +86,9 @@ on every verb: `--help` (`-h`), `--no-json`, `--config <path>`,
 
 ### Export prerequisites
 
-The `export` verb uses Godot's Windows Desktop exporter, so install the Godot
-4.6.1 export templates under `%APPDATA%\Godot\export_templates\` first.
+The `export` verb uses Godot's Windows Desktop exporter, so install the export
+templates that match your Godot editor version under
+`%APPDATA%\Godot\export_templates\` first.
 MSIXVC and loose-registration flows also need the public Microsoft GDK toolchain on
 `PATH` (`makepkg.exe`, `wdapp.exe`, `XblPCSandbox.exe`), or `GDK_BIN` pointing
 at the Microsoft GDK `bin\` directory.
@@ -238,7 +239,6 @@ example `..\..\outside.png`) are refused with an error before staging begins.
 |-----------------------------------|-------------------------------------------------------------------------------|
 | `GODOT_CONSOLE` / `GODOT_BIN` / `GODOT` | Shell-forwarder Godot discovery (see Invocation).                       |
 | `GDK_BIN`                         | Override the Microsoft GDK install bin directory (otherwise `C:\Program Files (x86)\Microsoft GDK\bin`). |
-| `GameDKCoreLatest`                | Standard Microsoft GDK install marker; used to detect the Microsoft GDK version when present.     |
 
 ## Microsoft GDK tool discovery
 
@@ -247,6 +247,10 @@ example `..\..\outside.png`) are refused with an error before staging begins.
 available only when **both** `makepkg.exe` and `GameConfigEditor.exe` exist in
 that bin directory.
 
+- The reported GDK edition is the newest six-digit edition directory under
+  `C:\Program Files (x86)\Microsoft GDK` that matches this branch's family.
+  The tool does not use `GameDKCoreLatest`, because that variable can point to
+  another installed family.
 - `XblPCSandbox.exe` and `XblDevAccount.exe` are optional extras. Their paths
   are recorded only when the files exist, and sandbox/account features fail
   per-verb when those tools are missing.

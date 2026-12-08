@@ -84,7 +84,6 @@ Ref<XboxResult> XboxActivation::on_runtime_initialized() {
         return XboxResult::ok_result();
     }
 
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
     HRESULT hr = XGameActivationRegisterForEvent(
             runtime->get_task_queue(),
             this,
@@ -108,43 +107,6 @@ Ref<XboxResult> XboxActivation::on_runtime_initialized() {
         m_runtime_ready = true;
         return XboxResult::ok_result();
     }
-#else
-    // October 2025 GDK: register the three legacy activation sources that the
-    // unified XGameActivation API later consolidated -- protocol activation plus
-    // pending and accepted game invites. Failure degrades gracefully (inbound
-    // events disabled) so accept_pending_invite() still works.
-    XTaskQueueHandle queue = runtime->get_task_queue();
-    HRESULT hr_protocol = XGameProtocolRegisterForActivation(queue, this, _protocol_callback, &m_protocol_token);
-    HRESULT hr_pending = XGameInviteRegisterForPendingEvent(queue, this, _pending_invite_callback, &m_pending_invite_token);
-    HRESULT hr_accepted = XGameInviteRegisterForEvent(queue, this, _accepted_invite_callback, &m_accepted_invite_token);
-    if (FAILED(hr_protocol) || FAILED(hr_pending) || FAILED(hr_accepted)) {
-        // Roll back whichever registrations succeeded so shutdown() stays simple
-        // (it only unregisters when m_activation_registered is true).
-        if (SUCCEEDED(hr_protocol)) {
-            XGameProtocolUnregisterForActivation(m_protocol_token, true);
-        }
-        if (SUCCEEDED(hr_pending)) {
-            XGameInviteUnregisterForPendingEvent(m_pending_invite_token, true);
-        }
-        if (SUCCEEDED(hr_accepted)) {
-            XGameInviteUnregisterForEvent(m_accepted_invite_token, true);
-        }
-        m_protocol_token = {};
-        m_pending_invite_token = {};
-        m_accepted_invite_token = {};
-
-        const HRESULT hr = FAILED(hr_protocol) ? hr_protocol : (FAILED(hr_pending) ? hr_pending : hr_accepted);
-        char hr_buf[16];
-        std::snprintf(hr_buf, sizeof(hr_buf), "0x%08X", static_cast<unsigned int>(hr));
-        UtilityFunctions::push_warning(
-                String("[GDK] XGameProtocol/XGameInvite activation registration failed (HRESULT ") +
-                String(hr_buf) +
-                ") — activation inbound events disabled, accept_pending_invite still available.");
-        m_activation_registered = false;
-        m_runtime_ready = true;
-        return XboxResult::ok_result();
-    }
-#endif
 
     m_runtime_ready = true;
     m_activation_registered = true;
@@ -155,17 +117,8 @@ void XboxActivation::shutdown() {
     m_runtime_ready = false;
 
     if (m_activation_registered) {
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
         XGameActivationUnregisterForEvent(m_activation_token, true);
         m_activation_token = {};
-#else
-        XGameProtocolUnregisterForActivation(m_protocol_token, true);
-        XGameInviteUnregisterForPendingEvent(m_pending_invite_token, true);
-        XGameInviteUnregisterForEvent(m_accepted_invite_token, true);
-        m_protocol_token = {};
-        m_pending_invite_token = {};
-        m_accepted_invite_token = {};
-#endif
         m_activation_registered = false;
     }
 
@@ -282,11 +235,7 @@ Ref<XboxResult> XboxActivation::accept_pending_invite(const String &p_invite_uri
     }
 
     const CharString invite_uri_utf8 = invite_uri.utf8();
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
     HRESULT hr = XGameActivationAcceptPendingInvite(invite_uri_utf8.get_data());
-#else
-    HRESULT hr = XGameInviteAcceptPendingInvite(invite_uri_utf8.get_data());
-#endif
     if (FAILED(hr)) {
         Dictionary data;
         data["invite_uri"] = invite_uri;
@@ -367,8 +316,6 @@ void XboxActivation::dispatch_accepted_invite_internal(const String &p_invite_ur
     finish_activation_dispatch_internal(info);
 }
 
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
-
 // Guard against the SDK enum drifting away from the fixed public values.
 static_assert(XboxActivation::ACTIVATION_TYPE_PROTOCOL == static_cast<int>(XGameActivationType::Protocol),
         "ACTIVATION_TYPE_PROTOCOL must match XGameActivationType::Protocol");
@@ -414,30 +361,5 @@ void CALLBACK XboxActivation::_activation_callback(void *p_context, const XGameA
         service->handle_activation_internal(p_activation_info);
     }
 }
-
-#else // October 2025 GDK: separate XGameProtocol + XGameInvite callbacks.
-
-void CALLBACK XboxActivation::_protocol_callback(void *p_context, const char *p_protocol_uri) {
-    auto *service = static_cast<XboxActivation *>(p_context);
-    if (service != nullptr) {
-        service->dispatch_protocol_activation_internal(_utf8_or_empty(p_protocol_uri));
-    }
-}
-
-void CALLBACK XboxActivation::_pending_invite_callback(void *p_context, const char *p_invite_uri) {
-    auto *service = static_cast<XboxActivation *>(p_context);
-    if (service != nullptr) {
-        service->dispatch_pending_invite_internal(_utf8_or_empty(p_invite_uri));
-    }
-}
-
-void CALLBACK XboxActivation::_accepted_invite_callback(void *p_context, const char *p_invite_uri) {
-    auto *service = static_cast<XboxActivation *>(p_context);
-    if (service != nullptr) {
-        service->dispatch_accepted_invite_internal(_utf8_or_empty(p_invite_uri));
-    }
-}
-
-#endif
 
 } // namespace godot

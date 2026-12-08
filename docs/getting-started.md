@@ -38,6 +38,10 @@ account.
 
 ## You need
 
+> [!NOTE]
+> Check [Compatibility](../README.md#compatibility) for the supported Godot
+> Engine and Microsoft GDK versions.
+
 - Windows 10 (build 18362+) or Windows 11
 - [Godot 4.5+](https://godotengine.org/download) (stable, Windows
   64-bit)
@@ -165,21 +169,71 @@ cd XBOX-Godot-Sample
 .\tools\package_addons.ps1
 ```
 
-The helper configures the `addon-package` CMake preset, builds Debug and
-Release native addon DLLs by default, stages the drop-in addon files under
-`build\dist\godot-gdk-addons\addons\`, and writes
-`build\dist\godot-gdk-addons-debug-release.zip`. Copy the addon folders
-you need from `build\dist\godot-gdk-addons\addons\` into your Godot
-project's `addons/` folder (or extract the zip there).
+The helper builds the `addon-package` CMake preset for Debug and for
+Release (each in its own binary directory), then writes three drop-in
+ZIPs to `build\dist\`:
 
-The package build:
+- `godot-gdk-<version>-windows-x86_64.zip`
+- `godot-playfab-<version>-windows-x86_64.zip`
+- `godot-gdk-editortools-<version>.zip`
+
+`<version>` is `dev` unless you set `-Version`. Each ZIP has only one
+`addons\<addon>\` directory, as the Godot Asset Store requires. That
+directory also contains `LICENSE`, `GETTING_STARTED.md`, and, for the
+runtime addons, the vendor notices in `THIRD_PARTY_NOTICES\`. Nothing is
+in the ZIP root. Extract the ZIPs that you need into your Godot project
+root.
+
+The packages contain only tracked runtime, editor, and `doc_classes`
+files plus an explicit list of DLLs for each addon:
+
+- `godot_gdk`: the Debug and Release addon DLLs, `libHttpClient.dll`,
+  `XCurl.dll`, and `GameChat2.dll`.
+- `godot_playfab`: the Debug and Release addon DLLs, `libHttpClient.dll`,
+  `XCurl.dll`, `Party.dll`, `PlayFabCore.dll`, `PlayFabGameSave.dll`,
+  `PlayFabMultiplayer.dll`, and `PlayFabServices.dll`.
+
+The packager stops if a DLL is missing, if a library that a `.gdextension`
+file names is not in its package, if a shared DLL differs between
+the configurations or the addons, or if a build cache enables the PlayFab
+test hooks. Add `-IncludeDebugSymbols` to include the addon PDB files.
+
+The packages do not include `godot_gameinput`. To use GameInput, build it
+from source (`cmake --preset gameinput-only`) and copy
+`addons\godot_gameinput\` without `src\`, `tests_support\`, and
+`CMakeLists.txt`.
+
+To package binaries that another build produced (for example, signed
+binaries), use package-only mode. It never configures or builds:
+
+```powershell
+.\tools\package_addons.ps1 -PackageOnly -PrebuiltRoot <root> -Version <version>
+```
+
+`<root>` must contain `Debug\` and `Release\`, each with the
+`CMakeCache.txt` of its producing build and
+`addons\<addon>\bin\<DLLs>` for `godot_gdk` and `godot_playfab`. Put the
+vendor notice files in `<root>\THIRD_PARTY_NOTICES\` or pass
+`-ThirdPartyNoticeFiles`; package-only mode requires them.
+
+To check real packages with a stock Godot editor and its export
+templates, run `tools\test_addon_packages.ps1`. It imports each package
+into a new project, checks that the extensions load, and exports and runs
+Debug and Release games.
+
+The GDExtension manifests list the Windows runtime DLL dependencies for
+each build configuration. Godot uses these paths to include support DLLs
+in Windows Desktop exports.
+
+A normal (non-package) build also:
 
 - Outputs each addon's DLLs and PDBs into `addons/<addon>/bin/`
-- Copies the runtime dependency DLLs (`libHttpClient.dll`,
-  `Microsoft.XBOX.Services.C.Thunks.dll` for Release or
-  `Microsoft.XBOX.Services.C.Thunks.Debug.dll` for Debug, `PlayFabCore.dll`,
+- Copies runtime dependency DLLs (`libHttpClient.dll`, `XCurl.dll`,
+  `GameChat2.dll`, `PlayFabCore.dll`,
   `PlayFabServices.dll`, `PlayFabGameSave.dll`, `PlayFabMultiplayer.dll`,
   `Party.dll`) into the same `bin/` folder so they ship side-by-side
+- Uses static XSAPI linkage in `godot_gdk`; XSAPI Thunks DLLs are not required
+  or included
 - Syncs the addon directories into every sample project under `sample/`
 
 If you only need one addon during development, use the targeted presets
@@ -206,9 +260,9 @@ your_project/
         ├── bin/                       # native DLLs + runtime deps
         │   ├── godot_gdk.windows.debug.x86_64.dll
         │   ├── godot_gdk.windows.release.x86_64.dll
+        │   ├── GameChat2.dll
         │   ├── libHttpClient.dll
-        │   ├── Microsoft.XBOX.Services.C.Thunks.Debug.dll
-        │   └── Microsoft.XBOX.Services.C.Thunks.dll
+        │   └── XCurl.dll
         ├── doc_classes/               # in-editor F1 documentation
         ├── editor/                    # editor plugin scripts
         ├── runtime/                   # XboxBootstrap autoload
@@ -216,7 +270,8 @@ your_project/
         └── plugin.cfg                 # editor plugin manifest
 ```
 
-Repeat for `godot_playfab/` and `godot_gameinput/` if you want them. The
+Repeat for `godot_playfab/` (and `godot_gameinput/` from a source build)
+if you want them. The
 `bin/` folder of each addon already contains every native runtime
 dependency that addon needs — copy the directory recursively and you're
 done.
@@ -225,9 +280,9 @@ done.
 > dynamic library not found` and the addon's singletons never register.
 > 64-bit Windows is the only target the addons currently build for.
 
-> ⚠️ **Copy from the packaged output, not a raw dev build.** The
-> `build\dist\godot-gdk-addons\addons\` layout produced by
-> [`tools\package_addons.ps1`](#1-build-the-addon-binaries) is already
+> ⚠️ **Copy from the packaged output, not a raw dev build.** The ZIPs
+> that [`tools\package_addons.ps1`](#1-build-the-addon-binaries) writes to
+> `build\dist\` are already
 > consumer-ready. A raw in-tree `addons\<addon>\` directory from a
 > `cmake --build` dev build *also* contains `src\`, `tests_support\`, and
 > `CMakeLists.txt`. The `tests_support\` scripts extend `GutTest` (from
@@ -560,8 +615,8 @@ git submodule update --init --recursive
 
 ### Build
 
-For a packaged drop-in build (stages addons under `build\dist\` and
-produces an addons zip):
+For packaged drop-in builds (writes separate GDK, PlayFab, and editor-tools
+ZIPs to `build\dist\`):
 
 ```powershell
 .\tools\package_addons.ps1
@@ -591,6 +646,98 @@ The build:
 - Copies built DLLs and runtime dependencies into each sample's `addons/<addon>/bin/`
 - Syncs addon metadata, editor scripts, GUT, and shared test support into the sample projects
 
+### Optional MSVC build hardening
+
+`GODOT_MSVC_HARDENING` defaults to `OFF`. When enabled, it applies `/sdl`
+and CFG to source-built godot-cpp and the addons. Addon DLLs use CET.
+Release also uses `/guard:cast`, `/Qspectre`, matching x64 Spectre runtime
+libraries, IPO, string pooling, full PDBs, and link reference elimination
+and folding. Vendor libraries are unchanged.
+
+Use a compiler that supports these flags and a compatible godot-cpp source
+or package. The pinned public godot-cpp currently has a generated
+signed-minimum constant that fails with C4146 under `/sdl`. See
+[Hardening build failures](troubleshooting.md#hardening-build-failures).
+Default builds do not enable these flags or require Spectre libraries.
+
+```powershell
+cmake --preset default -B build\hardened-debug -DGODOT_MSVC_HARDENING=ON
+cmake --build build\hardened-debug --config Debug
+cmake --preset default-release -B build\hardened-release -DGODOT_MSVC_HARDENING=ON
+cmake --build build\hardened-release --config Release
+```
+
+`GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION` defaults to `OFF`. The
+`debug-analysis` preset enables it with hardening. It requires source-built
+`template_debug`. It adds Debug IPO, pooling, and link optimization.
+Outputs use `build\debug-analysis\analysis\<addon>\bin` and
+`debug-analysis` DLL names. They do not replace normal sample or test DLLs.
+GameInput remains enabled.
+
+`GODOT_MSVC_SOURCELINK_FILE` defaults to an empty path. To include source
+locations in PDBs, supply an existing SourceLink JSON file with a `documents`
+map. There is no default source URL. Package mode requires a consumer map
+and merges it with the producer map. Conflicting mappings cause a failure.
+
+### Optional godot-cpp package mode
+
+`GODOT_PRIVATE_CPP_ROOT` defaults to an empty path. The default builds the
+godot-cpp submodule. A nonempty path selects a trusted package already on disk.
+It does not download a package or connect to a feed.
+
+The package root must contain `SHA256SUMS.txt` and
+`Debug\lib\cmake\GodotCpp\GodotCppConfig.cmake` or its `Release` counterpart.
+Each checksum record has a lowercase SHA-256, two spaces, and a relative
+file path. Checksums detect changed files; they do not authenticate the
+manifest or package source. CMake package files execute code. Use a trusted
+package and obtain expected identities from its trusted producer record.
+
+Supply all four `GODOTCPP_EXPECTED_SOURCE`, `GODOTCPP_EXPECTED_API`,
+`GODOTCPP_EXPECTED_INTERFACE`, and `GODOTCPP_EXPECTED_MITIGATION` values.
+Their defaults are empty. The package config must reject mismatched source,
+API, interface, mitigation, compiler, toolset, SDK, architecture, runtime,
+precision, and target identities. The public consumer passes these opaque
+values through; it does not supply private hashes or a mitigation policy.
+
+The package must export `godot::cpp` and
+`godot_cpp_apply_link_policy(target)`. This function must generate
+`<target>-godot-cpp-sourcelink.json` in the target's CMake binary directory.
+It applies the producer's required link policy even when
+`GODOT_MSVC_HARDENING` is OFF. Only Debug and Release are supported, in
+separate build trees. Debug maps to Debug and Release maps to Release on
+`godot::cpp`; vendor target mappings are unchanged.
+
+```powershell
+cmake --preset default -B build\package-debug `
+  -DGODOT_PRIVATE_CPP_ROOT="C:\packages\godot-cpp" `
+  "-DGODOTCPP_EXPECTED_SOURCE=$sourceIdentity" `
+  "-DGODOTCPP_EXPECTED_API=$apiIdentity" `
+  "-DGODOTCPP_EXPECTED_INTERFACE=$interfaceIdentity" `
+  "-DGODOTCPP_EXPECTED_MITIGATION=$mitigationIdentity" `
+  -DGODOT_MSVC_SOURCELINK_FILE="C:\maps\consumer.json"
+cmake --build build\package-debug --config Debug
+```
+
+Select the producer's compiler, toolset, and SDK in a local user preset or
+with CMake arguments. Use `default-release` and a separate binary directory
+for the Release package. Keep the source submodule for addon documentation
+generation; package mode does not compile it.
+
+The generic helpers under `tools\ci` can also run separately:
+
+- `verify_private_cpp.ps1 -Root <path>` checks a package checksum manifest.
+- `merge_sourcelink.ps1 -Producer <map> -Consumer <map> -Destination <map>`
+  merges HTTPS source mappings.
+- `install_spectre_libraries.ps1 -InstallationPath <VS path> -ToolsetVersion <version>`
+  verifies matching libraries without changing the machine. Add `-Install`
+  to request Visual Studio Installer to install the latest Spectre component.
+  For an older selected toolset, install its matching component manually.
+  The script rejects missing libraries and restart-required results.
+- `stage_vcpkg_nuget_metadata.ps1 -VcpkgRoot <path> -InstalledDirectories <paths> -Destination <new path>`
+  stages original GDK Core and Windows NuGet metadata for component inventory.
+  The source metadata must remain in the vcpkg build trees. It does not change
+  GameInput, other dependencies, or vcpkg SBOMs.
+
 ### Selective builds
 
 ```powershell
@@ -609,16 +756,16 @@ cmake --build --preset debug-gameinput
 
 ### Source for the Microsoft GDK dependency
 
-**Which preset should I use?**
+This repository supports one Microsoft GDK family per branch. See
+[GDK branches and support](branching-and-gdk-support.md) before you choose a
+branch. Do not select a different GDK family with a CMake option.
 
 - `VCPKG_ROOT` is set (or you're happy to set it) → **`cmake --preset default`**.
-  Resolves the Microsoft GDK + GameInput from vcpkg; no machine-wide GDK
-  install needed at build time.
-- No vcpkg, but the Microsoft GDK is installed on disk (auto-detected via
-  `%GRDKLatest%` / `%GameDK%`, pinned to a pre-approved edition with
-  `-DGDK_VERSION=<edition>`, or set explicitly with
-  `-DGDK_INSTALL_DIR=<path>`) → **`cmake --preset installed-gdk`**. No vcpkg
-  checkout or `VCPKG_ROOT` required.
+  Resolves the branch's Microsoft GDK and GameInput from vcpkg. No machine-wide
+  GDK install is needed at build time.
+- No vcpkg, but the matching Microsoft GDK family is installed on disk →
+  **`cmake --preset installed-gdk`**. No vcpkg checkout or `VCPKG_ROOT` is
+  required.
 - Neither → install [vcpkg](https://github.com/microsoft/vcpkg), set
   `VCPKG_ROOT`, then use `cmake --preset default`.
 
@@ -632,17 +779,12 @@ do, for `makepkg.exe` / `wdapp.exe` / Game Config Editor), the
 at all** — no `VCPKG_ROOT`, no vcpkg checkout, no port restore:
 
 ```powershell
-# Consume an installed Microsoft GDK. With no edition pinned, the oldest
-# pre-approved edition that is installed is selected (the broadest-compatible
-# baseline), auto-detected via %GRDKLatest% / %GameDK%.
+# Select the newest installed update in this branch's GDK family.
 cmake --preset installed-gdk
 cmake --build --preset debug-installed-gdk
 
-# Pin a specific pre-approved edition (must be in GDK_SUPPORTED_VERSIONS)
-cmake --preset installed-gdk -DGDK_VERSION=251001
-
-# Override edition selection entirely with an explicit path
-cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/251001"
+# Use a specific install path. CMake checks that it matches this branch's family.
+cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft GDK/260405"
 ```
 
 > **Note:** the `installed-gdk` preset is the only supported way to
@@ -654,13 +796,9 @@ cmake --preset installed-gdk -DGDK_INSTALL_DIR="C:/Program Files (x86)/Microsoft
 
 Installed mode consumes the modern `windows\` subdirectory layout of the
 Microsoft GDK (`<install>\windows\include`, `<install>\windows\lib\x64`,
-`<install>\windows\bin\x64`) that first shipped in the **October 2025**
-Microsoft GDK. The addons build against any pre-approved edition
-(see the version-selection table below); the C++ source is edition-gated on
-`grdk.h`'s `_GRDK_EDITION`, so October 2025 builds fall back to the older
-`XGameProtocol` / `XGameInvite` activation APIs and skip the handful of PlayFab
-fields added in April 2026. The legacy `GRDK\` peer layout is not supported; use
-the `default` preset (vcpkg) for older Microsoft GDK versions.
+`<install>\windows\bin\x64`). It selects the newest installed update in this
+branch's family and stops if no matching update is installed. The legacy
+`GRDK\` peer layout is not supported.
 
 **GameInput in installed mode** — the installed Microsoft GDK ships GameInput v1
 only, but the `godot_gameinput` addon targets v3. The `installed-gdk`
@@ -680,64 +818,10 @@ Source-selection options:
 | `vcpkg` (default) | Use the `ms-gdk[playfab]` vcpkg port. Set automatically by the `default` preset. Requires `VCPKG_ROOT`. |
 | `installed` | Use a Microsoft GDK install on disk. Set automatically by the `installed-gdk` preset (which also drops the vcpkg toolchain — no `VCPKG_ROOT` required). Setting this alone on the `default` preset has no effect on the vcpkg restore. |
 
-When `GDK_DEPENDENCY_SOURCE=installed`, the edition is selected from a
-maintained, pre-approved allowlist:
-
-| Option | Default | Behavior |
-|---|---|---|
-| `GDK_VERSION` | _(empty)_ | 6-digit edition from the installed allowlist. Empty selects the **oldest** pre-approved edition that is installed. Ignored when `GDK_INSTALL_DIR` is set. |
-| `GDK_SUPPORTED_VERSIONS` | See [`GDKDependencies.cmake`](../cmake/GDKDependencies.cmake) | Pre-approved editions the installed source may select. Maintainers extend this list as new editions are validated. |
-| `GDK_ALLOW_UNAPPROVED` | `OFF` | Escape hatch: allow `GDK_VERSION` to name an edition not in the allowlist (warns instead of failing). That edition is unvalidated — use at your own risk. |
-
 | `GAMEINPUT_SOURCE` | Behavior |
 |---|---|
 | `vcpkg` (default) | Use the `gameinput` vcpkg port. Requires `VCPKG_ROOT`. |
 | `nuget` | Fetch the `Microsoft.GameInput` NuGet package directly from nuget.org (no vcpkg required). Set automatically by the `installed-gdk` preset. The pinned version + SHA512 are tracked in `cmake/GDKDependencies.cmake` (override with `-DGDK_GAMEINPUT_NUGET_VERSION=<version> -DGDK_GAMEINPUT_NUGET_SHA512=<hash>`). |
-
-#### Switching GDK editions on the vcpkg path
-
-`GDK_VERSION` only applies to `GDK_DEPENDENCY_SOURCE=installed`. On the
-`default` (vcpkg) preset the Microsoft GDK edition is whatever the `ms-gdk`
-port resolves to, governed by vcpkg's own versioning — the
-`default-registry.baseline` in `vcpkg-configuration.json`. Everything
-downstream follows the port automatically: the vcpkg-provided `grdk.h` carries
-the matching `_GRDK_EDITION`, so the C++ edition gate (activation backend,
-April-2026-only PlayFab fields) and the XSAPI import lib both flip to match the
-selected edition with no extra flags.
-
-To pin a specific edition on the vcpkg path, set a top-level `overrides` entry
-in `vcpkg.json` to an `ms-gdk` version from the hosted
-[GDK matrix](../.github/gdk-versions.json). CI injects the selected version
-automatically.
-
-Then reconfigure so vcpkg re-restores the port:
-
-```powershell
-cmake --preset default
-```
-
-The `ms-gdk` port version uses the `YYMM.N.<build>` format and maps to the
-6-digit GDK edition `YYMM0N`. The current hosted versions are listed in the
-[GDK matrix](../.github/gdk-versions.json); an override must exist in the
-registry's `versions/m-/ms-gdk.json` reachable from the baseline, or vcpkg
-errors at configure time. An edition without a published port can still be
-selected through the installed-GDK path.
-
-Two coarser alternatives:
-
-- **Move the baseline** — bump `default-registry.baseline` in
-  `vcpkg-configuration.json` to a `microsoft/vcpkg` commit whose `ms-gdk`
-  baseline is the edition you want. Simpler, but it shifts *every* port.
-- **Overlay port** — supply a local `ports/ms-gdk/` (via `overlay-ports`) for an
-  edition that is not in the public registry (e.g. `260400`).
-
-> **PlayFab Game Save on October 2025 ports.** The `2510.x` `ms-gdk` ports ship
-> the PlayFab Game Save binaries (`PlayFabGameSave.{lib,dll}`) and headers, but
-> their exported CMake config omits the `Xbox::PlayFabGameSave` target (added in
-> the April 2026 `2604.x` ports). The build detects this and backfills the
-> target from the installed vcpkg layout, so `godot_playfab` configures and
-> builds against every supported edition without extra flags — see
-> `_gdk_backfill_vcpkg_playfab_gamesave` in `cmake/GDKDependencies.cmake`.
 
 ### CMake auto-detection
 

@@ -35,7 +35,7 @@ name: PR Gates
 #   * PR gates     -- aggregate: always runs; fails unless every SELECTED gate
 #                     succeeded (unselected gates must be skipped).
 #
-# This file gates BOTH main and the experimental/dotnet branch (see `on:`).
+# This file gates main and every release/<YYMM> branch (see `on:`).
 # PlayFab live tests are intentionally NOT here -- they run on a schedule /
 # manual dispatch from playfab-live-nightly.yml so secrets never reach fork PRs.
 #
@@ -44,9 +44,9 @@ name: PR Gates
 
 on:
   pull_request:
-    branches: [main, experimental/dotnet]
+    branches: [main, 'release/**']
   push:
-    branches: [main, experimental/dotnet]
+    branches: [main, 'release/**']
   workflow_dispatch:
 
 concurrency:
@@ -73,7 +73,6 @@ jobs:
       parse_paths: ${{ steps.select.outputs.parse_paths }}
       matrix: ${{ steps.versions.outputs.matrix }}
       default_godot: ${{ steps.versions.outputs.default_godot }}
-      default_gdk: ${{ steps.versions.outputs.default_gdk }}
     steps:
       # Full history so merge-base / before..after resolve locally.
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
@@ -110,13 +109,11 @@ jobs:
           set -euo pipefail
           matrix=$(jq -c '.supported' .github/godot-versions.json)
           default_godot=$(jq -r '.default' .github/godot-versions.json)
-          default_gdk=$(jq -r '.default' .github/gdk-versions.json)
           echo "Supported Godot versions: $matrix"
-          echo "Default Godot: $default_godot ; default GDK edition: $default_gdk"
+          echo "Default Godot: $default_godot"
           {
             echo "matrix=$matrix"
             echo "default_godot=$default_godot"
-            echo "default_gdk=$default_gdk"
           } >> "$GITHUB_OUTPUT"
 
   # Cheap static checks for CI plumbing. Always runs so workflow/action/tooling
@@ -171,6 +168,16 @@ jobs:
         shell: pwsh
         run: ./tools/ci/tests/pr_local_validation.test.ps1
 
+      - name: Build helper unit tests
+        shell: pwsh
+        run: ./tools/ci/tests/build_helpers.test.ps1
+
+      - name: Addon package unit tests
+        shell: pwsh
+        run: |
+          ./tools/ci/tests/package_addons.test.ps1
+          ./tools/ci/tests/addon_package_validation.test.ps1
+
   parse-gate:
     needs: scope
     if: needs.scope.outputs.parse == 'true'
@@ -208,7 +215,7 @@ jobs:
           pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\tools\check_gd_scripts_headless.ps1 @parseArgs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-  # Native build of only the selected addons against the DEFAULT GDK edition.
+  # Native build of only the selected addons against the branch GDK.
   # windows-2022: the `default` CMake preset targets the VS2022 generator.
   build:
     needs: scope
@@ -223,14 +230,26 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Build addons (GDK ${{ needs.scope.outputs.default_gdk }})
+      - name: Static XSAPI configure checks
+        shell: pwsh
+        run: |
+          cmake -S .\tests\cmake\gdk_static_xsapi -B .\build\test-xsapi
+          if ($LASTEXITCODE -ne 0) { throw 'Static XSAPI configure check failed.' }
+
+      - name: Build addons (branch GDK)
         id: build
         uses: ./.github/actions/build-addons
         with:
-          gdk_version: ${{ needs.scope.outputs.default_gdk }}
           artifact_name: build-pr
           components: ${{ needs.scope.outputs.components }}
           doctest: ${{ needs.scope.outputs.doctest }}
+
+      - name: Native build policy tests
+        shell: pwsh
+        run: |
+          ./tools/ci/install_spectre_libraries.ps1 -VisualStudioVersion '[17.0,18.0)' -Install
+          ./tools/ci/tests/build_helpers.test.ps1
+          ./tools/ci/tests/build_policy.test.ps1
 
   # Offline (non-live) tier for the selected hosts on the DEFAULT Godot. The
   # parse gate already ran in its own job, so the orchestrator skips it here.
@@ -356,7 +375,7 @@ jobs:
             oom-*
           if-no-files-found: ignore
 
-  # C# facade parity gate (runs on both main and experimental/dotnet). Builds the
+  # C# facade parity gate (runs on main and release/** branches). Builds the
   # three managed facade class libraries and runs FacadeParity.Tests, which
   # asserts every native doc_classes member has a managed wrapper. Pure managed
   # metadata: .NET SDK only (no Godot, no native build, no submodules, no

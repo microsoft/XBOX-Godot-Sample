@@ -1004,11 +1004,7 @@ Ref<XboxResult> XboxMultiplayerActivity::accept_pending_invite(const String &p_i
     }
 
     const CharString invite_uri_utf8 = invite_uri.utf8();
-#if GDK_EDITION_HAS_XGAME_ACTIVATION
     HRESULT hr = XGameActivationAcceptPendingInvite(invite_uri_utf8.get_data());
-#else
-    HRESULT hr = XGameInviteAcceptPendingInvite(invite_uri_utf8.get_data());
-#endif
     if (FAILED(hr)) {
         return XboxResult::hresult_error(
                 hr,

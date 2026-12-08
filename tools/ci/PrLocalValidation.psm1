@@ -112,11 +112,9 @@ function Get-GrdkEdition {
     .SYNOPSIS
         Parse `_GRDK_EDITION` out of the resolved grdk.h text.
     .DESCRIPTION
-        This is the only trustworthy statement of which GDK the candidate build
-        actually compiled against. addons\godot_gdk\src\gdk_edition.h falls back
-        to 999999 when the macro is absent, and matrix membership in
-        .github\gdk-versions.json proves nothing about the restored package, so
-        neither may be used as evidence.
+        This is the only trustworthy statement of which GDK family the
+        candidate build actually compiled against. The branch manifest is also
+        checked against the restored package version.
     #>
     param([AllowNull()][AllowEmptyString()][string]$HeaderText)
     if ([string]::IsNullOrWhiteSpace($HeaderText)) { return $null }
@@ -139,6 +137,49 @@ function Get-MsGdkPackageVersion {
         }
     }
     return $null
+}
+
+function Assert-GdkManifestRecord {
+    param([Parameter(Mandatory = $true)]$Manifest)
+    foreach ($field in @('family', 'version', 'edition', 'release')) {
+        if (-not $Manifest.PSObject.Properties[$field] -or [string]::IsNullOrWhiteSpace([string]$Manifest.$field)) {
+            throw "The branch GDK manifest must contain a non-empty '$field' field."
+        }
+    }
+
+    $family = [string]$Manifest.family
+    $version = [string]$Manifest.version
+    $edition = [string]$Manifest.edition
+    $versionMatch = [regex]::Match($version, '^(\d{4})\.(\d{1,2})\.\d{1,6}$')
+    if ($family -notmatch '^\d{4}$' -or -not $versionMatch.Success -or $versionMatch.Groups[1].Value -ne $family) {
+        throw "The branch GDK manifest has an invalid family or version: '$family', '$version'."
+    }
+    $expectedEdition = $family + $versionMatch.Groups[2].Value.PadLeft(2, '0')
+    if ($edition -notmatch '^\d{6}$' -or $edition -ne $expectedEdition) {
+        throw "The branch GDK manifest edition '$edition' does not match version '$version' (expected '$expectedEdition')."
+    }
+
+    return [pscustomobject]@{
+        Family  = $family
+        Version = $version
+        Edition = $edition
+        Release = [string]$Manifest.release
+    }
+}
+
+function Assert-GdkSdkIdentity {
+    param(
+        [Parameter(Mandatory = $true)][string]$Edition,
+        [Parameter(Mandatory = $true)][string]$Package,
+        [Parameter(Mandatory = $true)]$Expected
+    )
+    if ($Edition -ne [string]$Expected.Edition) {
+        throw "The restored GDK edition '$Edition' does not match this branch's expected edition '$($Expected.Edition)'."
+    }
+    if (($Package -replace '#\d+$', '') -ne [string]$Expected.Version) {
+        throw "The restored ms-gdk package '$Package' does not match this branch's expected version '$($Expected.Version)'."
+    }
+    return [pscustomobject]@{ Edition = $Edition; Package = $Package }
 }
 
 function Get-SummaryStage {
@@ -697,11 +738,12 @@ function Format-ValidationComment {
     [void]$lines.Add("- **Finished (UTC)**: $(ConvertTo-MarkdownCell ([string]$Manifest.finished_at))")
     $edition = if ($Manifest.gdk_edition) { [string]$Manifest.gdk_edition } else { 'unavailable' }
     $package = if ($Manifest.ms_gdk_version) { [string]$Manifest.ms_gdk_version } else { 'unavailable' }
-    [void]$lines.Add("- **GDK edition (resolved ``grdk.h``)**: ``$(ConvertTo-MarkdownCell $edition)``")
-    $gdkPinnedProp = $Manifest.PSObject.Properties['gdk_pinned']
-    $gdkOrigin = if ($gdkPinnedProp -and $gdkPinnedProp.Value) { 'pinned by request' } else { 'inherited from the candidate checkout' }
-    [void]$lines.Add("- **ms-gdk package (restored by vcpkg)**: ``$(ConvertTo-MarkdownCell $package)`` ($gdkOrigin)")
-    [void]$lines.Add("- **Declared default GDK (informational)**: ``$(ConvertTo-MarkdownCell ([string]$Manifest.gdk_declared_default))``")
+    $family = if ($Manifest.gdk_family) { [string]$Manifest.gdk_family } else { 'unavailable' }
+    $expectedEdition = if ($Manifest.gdk_expected_edition) { [string]$Manifest.gdk_expected_edition } else { 'unavailable' }
+    $expectedVersion = if ($Manifest.gdk_expected_version) { [string]$Manifest.gdk_expected_version } else { 'unavailable' }
+    [void]$lines.Add("- **Branch GDK family**: ``$(ConvertTo-MarkdownCell $family)``")
+    [void]$lines.Add("- **GDK edition (resolved ``grdk.h``)**: ``$(ConvertTo-MarkdownCell $edition)`` (expected ``$(ConvertTo-MarkdownCell $expectedEdition)``)")
+    [void]$lines.Add("- **ms-gdk package (restored by vcpkg)**: ``$(ConvertTo-MarkdownCell $package)`` (expected ``$(ConvertTo-MarkdownCell $expectedVersion)``)")
     [void]$lines.Add("- **PlayFab title**: ``$(ConvertTo-MarkdownCell ([string]$Manifest.playfab_title_id))``")
     $restoredProp = $Manifest.PSObject.Properties['sandbox_restored']
     $attemptedProp = $Manifest.PSObject.Properties['sandbox_attempted']
@@ -764,7 +806,7 @@ function Format-ValidationComment {
     [void]$lines.Add('- Console (Xbox hardware) targets: this validates the PC/GDK desktop target only.')
     [void]$lines.Add('- Packaging and submission flows.')
     [void]$lines.Add('- Any PlayFab title other than the one named above.')
-    [void]$lines.Add('- Any other GDK version; this run does not assess the entire support list.')
+    [void]$lines.Add('- Any other GDK family or package update.')
     $skippedEngines = @($Manifest.engines_skipped)
     if ($skippedEngines.Count -gt 0) {
         [void]$lines.Add("- Unselected Godot versions: $(($skippedEngines | ForEach-Object { ConvertTo-MarkdownCell ([string]$_) }) -join ', ').")
@@ -787,9 +829,6 @@ function Format-ValidationComment {
     [void]$lines.Add('')
     $rerun = "pwsh -File tools/validate_pr_local.ps1 -PullRequest $([int]$Manifest.pull_request) -AllowLiveWrites"
     $rerun += " -GodotVersion $($selected -join ',')"
-    if ($gdkPinnedProp -and $gdkPinnedProp.Value) {
-        $rerun += " -GdkVersion $(ConvertTo-MarkdownCell ([string]$Manifest.gdk_requested))"
-    }
     [void]$lines.Add("Generated by ``tools/validate_pr_local.ps1``. Run this selection again with ``$rerun`` (resolves the PR head anew).")
 
     return ($lines -join "`n")
@@ -839,84 +878,6 @@ function Select-EngineMatrix {
         Skipped  = $skipped
         Narrowed = ($skipped.Count -gt 0)
     }
-}
-
-function Select-GdkVersion {
-    <#
-    .SYNOPSIS
-        Resolve which GDK the run will build against.
-    .DESCRIPTION
-        One run builds exactly one GDK, so this picks a single version rather
-        than a matrix: a GDK leg means a full reconfigure plus the whole engine
-        matrix again, which is hours of live writes per edition.
-
-        Without a request the candidate's declared default is used. That is only
-        an expectation, not a guarantee -- the local default build resolves
-        'ms-gdk' from vcpkg.json and the registry baseline, not from
-        .github/gdk-versions.json -- so the caller must still compare the
-        report the actual restored package, not this declared default.
-
-        A request must name a version the candidate declares as supported.
-        Accepting an unknown version would pin an SDK the pull request never
-        claimed to support and report it as validated support.
-    #>
-    param(
-        [Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]]$Supported,
-        [string]$Default,
-        [string]$Requested
-    )
-
-    $entries = @()
-    foreach ($entry in @($Supported | Where-Object { $_ })) {
-        $version = if ($entry -is [string]) { $entry } else { [string]$entry.version }
-        if (-not $version) { continue }
-        $edition = $null
-        if ($entry -isnot [string] -and $entry.PSObject.Properties['edition']) {
-            $edition = [string]$entry.edition
-        }
-        $entries += [pscustomobject]@{ Version = $version; Edition = $edition }
-    }
-    if ($entries.Count -eq 0) { throw 'The candidate declares no supported GDK versions in .github/gdk-versions.json.' }
-
-    $all = @($entries | ForEach-Object { $_.Version })
-
-    if ($Requested) {
-        $match = @($entries | Where-Object { $_.Version -ieq $Requested })
-        if ($match.Count -eq 0) {
-            throw ("GDK version '{0}' is not in this pull request's supported list. Choose from: {1}." -f $Requested, ($all -join ', '))
-        }
-        $chosen = $match[0]
-        $pinned = $true
-    }
-    else {
-        if (-not $Default) { throw 'The candidate declares no default GDK version in .github/gdk-versions.json.' }
-        $match = @($entries | Where-Object { $_.Version -ieq $Default })
-        $chosen = if ($match.Count -gt 0) { $match[0] } else { [pscustomobject]@{ Version = $Default; Edition = $null } }
-        $pinned = $false
-    }
-
-    return [pscustomobject]@{
-        Version   = $chosen.Version
-        Edition   = $chosen.Edition
-        Pinned    = $pinned
-    }
-}
-
-function New-MsGdkOverride {
-    <#
-    .SYNOPSIS
-        Build the vcpkg manifest 'overrides' entry that pins ms-gdk.
-    .DESCRIPTION
-        Mirrors .github/actions/build-addons/action.yml so a locally pinned
-        build resolves the same dependency CI would resolve. A blank version
-        means "use the registry baseline", which is the unpinned default and
-        must not be written as an override.
-    #>
-    param([Parameter(Mandatory = $true)][string]$Version)
-    if (-not ($Version -match '^[0-9]+(\.[0-9]+)+$')) {
-        throw "Refusing to pin ms-gdk to a non-version string '$Version'."
-    }
-    return [pscustomobject]@{ name = 'ms-gdk'; version = $Version }
 }
 
 function Get-RunVerdict {
@@ -972,6 +933,8 @@ Export-ModuleMember -Function @(
     'Get-SandboxIdFromOutput',
     'Get-GrdkEdition',
     'Get-MsGdkPackageVersion',
+    'Assert-GdkManifestRecord',
+    'Assert-GdkSdkIdentity',
     'Get-SummaryStage',
     'Get-SummaryStagesByPrefix',
     'Get-StageNumber',
@@ -982,8 +945,6 @@ Export-ModuleMember -Function @(
     'Get-StatusLabel',
     'Format-ValidationComment',
     'Select-EngineMatrix',
-    'Select-GdkVersion',
-    'New-MsGdkOverride',
     'Get-RunVerdict',
     'New-RunDirectoryName'
 )

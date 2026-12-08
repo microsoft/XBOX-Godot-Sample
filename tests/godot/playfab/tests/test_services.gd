@@ -225,6 +225,22 @@ func test_friend_leaderboard_request_shape() -> void:
 		"invalid_friend_sources",
 		"request snapshot rejects FRIEND_SOURCE_ALL combined with ordinary flags")
 
+func test_around_leaderboard_zero_reaches_native_request() -> void:
+	if pending_unless_playfab_available():
+		return
+	var leaderboards = get_playfab().get_leaderboards()
+	if not leaderboards.has_method("_test_around_leaderboard_request"):
+		pending("PlayFab request-shape hooks are compiled out in this host.")
+		return
+
+	var result = leaderboards._test_around_leaderboard_request(0)
+	assert_playfab_result_ok(result, "around leaderboard request accepts zero")
+	if result != null and result.ok and result.data is Dictionary:
+		assert_eq(
+			int(result.data.get("max_surrounding_entries", -1)),
+			0,
+			"around leaderboard native request preserves maxSurroundingEntries=0")
+
 
 func test_friend_token_context_preserves_source_masks() -> void:
 	if pending_unless_playfab_available():

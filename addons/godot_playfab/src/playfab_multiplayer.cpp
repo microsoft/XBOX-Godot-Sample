@@ -15,8 +15,6 @@
 #include "playfab_runtime.h"
 #include "playfab_user.h"
 
-#include "api/playfab_gdk_edition.h"
-
 namespace godot {
 
 namespace {
@@ -924,10 +922,6 @@ void PlayFabLobbyJoinConfig::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_restrict_invites_to_lobby_owner", "restrict"), &PlayFabLobbyJoinConfig::set_restrict_invites_to_lobby_owner);
     ClassDB::bind_method(D_METHOD("has_restrict_invites_to_lobby_owner"), &PlayFabLobbyJoinConfig::has_restrict_invites_to_lobby_owner);
     ClassDB::bind_method(D_METHOD("clear_restrict_invites_to_lobby_owner"), &PlayFabLobbyJoinConfig::clear_restrict_invites_to_lobby_owner);
-#ifdef GODOT_PLAYFAB_TEST_HOOKS
-    ClassDB::bind_method(D_METHOD("_test_supports_restrict_invites_to_lobby_owner"), &PlayFabLobbyJoinConfig::_test_supports_restrict_invites_to_lobby_owner);
-#endif
-
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "member_properties"), "set_member_properties", "get_member_properties");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "max_member_count"), "set_max_member_count", "get_max_member_count");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "access_policy"), "set_access_policy", "get_access_policy");
@@ -981,12 +975,6 @@ void PlayFabLobbyJoinConfig::clear_restrict_invites_to_lobby_owner() {
     m_restrict_invites_to_lobby_owner = false;
     m_has_restrict_invites_to_lobby_owner = false;
 }
-#ifdef GODOT_PLAYFAB_TEST_HOOKS
-bool PlayFabLobbyJoinConfig::_test_supports_restrict_invites_to_lobby_owner() const {
-    return PLAYFAB_GDK_HAS_APRIL_2026_FIELDS;
-}
-#endif
-
 void PlayFabLobbySearchFriendsFilter::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_include_steam_friends"), &PlayFabLobbySearchFriendsFilter::get_include_steam_friends);
     ClassDB::bind_method(D_METHOD("set_include_steam_friends", "include"), &PlayFabLobbySearchFriendsFilter::set_include_steam_friends);
@@ -1564,12 +1552,10 @@ HRESULT PlayFabLobby::refresh_snapshot() {
         m_membership_lock = from_lobby_membership_lock(membership_lock);
     }
 
-#if PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
     bool restrict_invites = false;
     if (SUCCEEDED(PFLobbyGetRestrictInvitesToLobbyOwner(m_lobby_handle, &restrict_invites))) {
         m_restrict_invites_to_lobby_owner = restrict_invites;
     }
-#endif
 
     uint32_t member_count = 0;
     const PFEntityKey *members = nullptr;
@@ -2638,8 +2624,13 @@ Signal PlayFabMultiplayer::create_lobby_async(const Ref<PlayFabUser> &p_user, co
         return _make_error_signal(E_INVALIDARG, "invalid_properties", error_message);
     }
 
+    if (config->get_max_players() < 0 || config->get_max_players() > static_cast<int64_t>(UINT32_MAX)) {
+        return _make_error_signal(E_INVALIDARG, "invalid_max_players",
+                "PlayFabLobbyConfig.max_players must be between 0 and 4294967295.");
+    }
+
     PFLobbyCreateConfiguration create_config = {};
-    create_config.maxMemberCount = static_cast<uint32_t>(std::max<int64_t>(2, std::min<int64_t>(128, config->get_max_players())));
+    create_config.maxMemberCount = static_cast<uint32_t>(config->get_max_players());
     create_config.accessPolicy = to_lobby_access_policy(config->get_access_policy());
     create_config.ownerMigrationPolicy = to_lobby_owner_migration_policy(config->get_owner_migration_policy());
     create_config.searchPropertyCount = search_properties.count();
@@ -2648,16 +2639,7 @@ Signal PlayFabMultiplayer::create_lobby_async(const Ref<PlayFabUser> &p_user, co
     create_config.lobbyPropertyCount = lobby_properties.count();
     create_config.lobbyPropertyKeys = lobby_properties.keys();
     create_config.lobbyPropertyValues = lobby_properties.values();
-#if PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
     create_config.restrictInvitesToLobbyOwner = config->get_restrict_invites_to_lobby_owner();
-#else
-    if (config->get_restrict_invites_to_lobby_owner()) {
-        return _make_error_signal(E_NOTIMPL, "unsupported_on_gdk_edition",
-                "PlayFabLobbyConfig.restrict_invites_to_lobby_owner requires the April 2026 GDK "
-                "(edition 260400+). This build targets the October 2025 GDK, which cannot enforce "
-                "owner-only invites; clear the property or build against April 2026 or later.");
-    }
-#endif
 
     PFLobbyJoinConfiguration join_config = {};
     join_config.memberPropertyCount = member_properties.count();
@@ -2835,15 +2817,6 @@ Signal PlayFabMultiplayer::join_arranged_lobby_async(const Ref<PlayFabUser> &p_u
             config->has_restrict_invites_to_lobby_owner() ?
             config->get_restrict_invites_to_lobby_owner() :
             false;
-#if !PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
-    if (requested_restrict_invites_to_lobby_owner) {
-        return _make_error_signal(
-                E_NOTIMPL,
-                "unsupported_on_gdk_edition",
-                "PlayFabLobbyJoinConfig.restrict_invites_to_lobby_owner requires an addon compiled against the April 2026 GDK (edition 260400) or later when set to true.");
-    }
-#endif
-
     PFLobbyArrangedJoinConfiguration join_config = {};
     join_config.maxMemberCount = static_cast<uint32_t>(requested_max_member_count);
     join_config.ownerMigrationPolicy = to_lobby_owner_migration_policy(requested_owner_migration_policy);
@@ -2851,9 +2824,7 @@ Signal PlayFabMultiplayer::join_arranged_lobby_async(const Ref<PlayFabUser> &p_u
     join_config.memberPropertyCount = member_properties.count();
     join_config.memberPropertyKeys = member_properties.keys();
     join_config.memberPropertyValues = member_properties.values();
-#if PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
     join_config.restrictInvitesToLobbyOwner = requested_restrict_invites_to_lobby_owner;
-#endif
 
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
     PendingOperation *operation = _create_pending_operation(PlayFabLobby::PROPERTIES_UPDATED, pending_signal);
@@ -3011,9 +2982,8 @@ Signal PlayFabMultiplayer::_post_lobby_update_async(const Ref<PlayFabLobby> &p_l
     }
 
     if (p_update->has_max_member_count()) {
-        // Updates are not clamped the way creation is: an out-of-range or
-        // below-occupancy capacity is a caller error, and silently applying a
-        // different capacity than requested would be worse than failing.
+        // An out-of-range or below-occupancy capacity is a caller error, and
+        // sending a shrink that would evict members would be worse than failing.
         const int64_t max_member_count = p_update->get_max_member_count();
         if (max_member_count < static_cast<int64_t>(PFLobbyMaxMemberCountLowerLimit) ||
                 max_member_count > static_cast<int64_t>(PFLobbyMaxMemberCountUpperLimit)) {
@@ -3046,15 +3016,8 @@ Signal PlayFabMultiplayer::_post_lobby_update_async(const Ref<PlayFabLobby> &p_l
     }
 
     if (p_update->has_restrict_invites_to_lobby_owner()) {
-#if PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
         storage.restrict_invites_to_lobby_owner = p_update->get_restrict_invites_to_lobby_owner();
         lobby_update.restrictInvitesToLobbyOwner = &storage.restrict_invites_to_lobby_owner;
-#else
-        return _make_error_signal(E_NOTIMPL, "unsupported_on_gdk_edition",
-                "PlayFabLobbyUpdateConfig.restrict_invites_to_lobby_owner requires the April 2026 GDK "
-                "(edition 260400+). This build targets the October 2025 GDK, whose PFLobbyDataUpdate has no "
-                "owner-only invite field; clear the field or build against April 2026 or later.");
-#endif
     }
 
     if (p_update->has_search_properties()) {
@@ -3985,11 +3948,9 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
                     if (change->membershipLockUpdated) {
                         updated_configuration["membership_lock"] = lobby->get_membership_lock();
                     }
-#if PLAYFAB_GDK_HAS_APRIL_2026_FIELDS
                     if (change->restrictInvitesToLobbyOwnerUpdated) {
                         updated_configuration["restrict_invites_to_lobby_owner"] = lobby->get_restrict_invites_to_lobby_owner();
                     }
-#endif
                     if (!updated_configuration.is_empty()) {
                         _emit_lobby_change(PlayFabLobby::CONFIGURATION_UPDATED, lobby, PlayFabResult::ok_result(), Ref<PlayFabLobbyMember>(), updated_configuration);
                     }

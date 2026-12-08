@@ -31,7 +31,7 @@
 		<member name="access_policy" type="int" setter="" getter="get_access_policy">Cached lobby visibility; compare against [PlayFabLobbyConfig]'s [code]ACCESS_POLICY_*[/code] constants. Refreshed before [constant CONFIGURATION_UPDATED] is emitted.</member>
 		<member name="owner_migration_policy" type="int" setter="" getter="get_owner_migration_policy">Cached owner migration behavior; compare against [PlayFabLobbyConfig]'s [code]OWNER_MIGRATION_*[/code] constants. Fixed at create time.</member>
 		<member name="membership_lock" type="int" setter="" getter="get_membership_lock">Cached join lock; one of [constant MEMBERSHIP_LOCK_UNLOCKED] or [constant MEMBERSHIP_LOCK_LOCKED]. Refreshed before [constant CONFIGURATION_UPDATED] is emitted.</member>
-		<member name="restrict_invites_to_lobby_owner" type="bool" setter="" getter="get_restrict_invites_to_lobby_owner">Cached owner-only-invite flag. Always [code]false[/code] when built against a GDK older than April 2026 ([code]260400[/code]), which does not report this setting.</member>
+		<member name="restrict_invites_to_lobby_owner" type="bool" setter="" getter="get_restrict_invites_to_lobby_owner">Cached owner-only-invite flag reported by the native lobby.</member>
 		<member name="disconnecting_reason" type="int" setter="" getter="get_disconnecting_reason">Why the local user's session ended; one of the [code]DISCONNECTING_*[/code] constants, or [constant PlayFabLobbyStateChange.REASON_NONE] while still connected. Cached from [constant DISCONNECTING] so it survives into [constant DISCONNECTED], which the native SDK reports without a reason of its own.</member>
 	</members>
 	<signals>

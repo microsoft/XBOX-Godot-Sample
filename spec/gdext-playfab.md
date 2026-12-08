@@ -15,9 +15,6 @@ or owning-user defaults in a shared desktop-built DLL; see
 
 ## Design goals
 
-The shared local-capture development initialization telemetry design and its
-approval/implementation ledger live in [initialization-telemetry.md](initialization-telemetry.md).
-
 1. **Single root singleton** — expose one `PlayFab` entry point instead of multiple global singletons.
 2. **Manual sign-in** — PlayFab sign-in is an explicit gameplay action, even though the addon can resolve local Xbox users through `XUser`.
 3. **Project-settings-backed config** — runtime configuration comes from `playfab/runtime/title_id` and `playfab/runtime/endpoint`.
@@ -91,6 +88,8 @@ The addon registers these Project Settings, but they are consumed by different l
 ## Runtime lifecycle
 
 `PlayFab.initialize()` acquires this addon's Microsoft GDK runtime reference the first time the runtime initializes successfully and keeps it for the process lifetime. The runtime reference is acquired through `XGameRuntimeInitializeWithOptions` with `File` source pointing at `<project_root>/MicrosoftGame.config` **only in Godot editor sessions** (the editor and editor-launched project runs, detected via the `editor` feature tag, which lack package identity); every exported/templated build uses plain `XGameRuntimeInitialize` and gets identity from its package (packaged builds reject custom options with `E_GAMERUNTIME_OPTIONS_NOT_SUPPORTED`, `0x8924010A`). `PlayFab.shutdown()` tears down PlayFab-owned state (`PFGameSaveFiles`, service config, `PFServices`, `PFInitialize`, pending signals, cached users, and the shared task queue) but deliberately does not call `XGameRuntimeUninitialize`; the matching GDK runtime release happens once during extension teardown. This mirrors the `godot_gdk` singleton/runtime pattern and allows titles or tests to cycle `initialize() -> shutdown() -> initialize()` without racing the process-wide Gaming Runtime, even when both addons are loaded. Because `godot_gdk` and `godot_playfab` apply the same editor gate and resolve the same hardcoded `res://MicrosoftGame.config` path, the ref-counted Microsoft GDK runtime sees consistent options regardless of which addon's bootstrap initializes first.
+
+A successful `PlayFab.initialize()` also calls the shared initialization-telemetry hook. Builds with `GODOT_ADDON_TELEMETRY=OFF` (the default) compile it as a no-op. See [`gdext-telemetry.md`](gdext-telemetry.md) for the event, the eligibility rules, and the `GODOT_ADDON_SUPPRESS_TELEMETRY` opt-out.
 
 ## Async model
 

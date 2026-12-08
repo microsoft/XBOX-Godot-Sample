@@ -152,7 +152,7 @@ Lobby updates are object-scoped. When a lobby state change arrives, the addon up
 
 `post_update_async(update)` is the general lobby-update entry point; `set_properties_async`, `set_search_properties_async`, and `set_membership_lock_async` are thin single-field shims over it. Batching matters: a title that needs to lock membership, shrink capacity, and flip a search property at match start posts one `PlayFabLobbyUpdateConfig` so the lobby is never observable in a half-updated state.
 
-Update validation is deliberately stricter than create validation. `create_lobby_async` clamps `max_players` into `[2, 128]`; `post_update_async` refuses out-of-range or below-occupancy capacity with `invalid_update` instead, because silently rewriting a shrink that would evict members is worse than failing. No client-side owner check is applied: the native SDK permits a non-owner to claim `new_owner_entity_key` under manual or disabled owner migration, so ownership is enforced by the service.
+Update validation is deliberately stricter than create validation. `create_lobby_async` passes `max_players` to the native API unchanged (it rejects only values outside the `uint32` range with `invalid_max_players`); `post_update_async` refuses out-of-range or below-occupancy capacity with `invalid_update` before the request starts, because a shrink that would evict members must never be sent. No client-side owner check is applied: the native SDK permits a non-owner to claim `new_owner_entity_key` under manual or disabled owner migration, so ownership is enforced by the service.
 
 `force_remove_member_async(target_entity_key, prevent_rejoin)` maps to `PFMultiplayerForceRemoveMemberFromLobby`. The service enforces the owner-only rule; a rejected call completes with `lobby_force_remove_failed`. The addon fails the call immediately with `invalid_target` when the key is malformed or names the local user (use `leave_async()`), and with `invalid_lobby` when the lobby is detached. The service confirms the removal through the normal `MEMBER_REMOVED` state change. This removes Lobby membership only. It does not evict the member from a Party network and it is not a title-wide ban.
 
@@ -194,7 +194,8 @@ func is_empty() -> bool
 
 Every field is presence-tracked rather than value-tracked. Assigning a field marks it present; `clear_<field>()` returns it to "unchanged". This is required, not stylistic: `restrict_invites_to_lobby_owner = false` and `membership_lock = MEMBERSHIP_LOCK_UNLOCKED` are both legitimate values a title must be able to send, and a sentinel-value scheme cannot distinguish them from "leave alone". It also maps directly onto `PFLobbyDataUpdate`, whose optional fields are all pointers.
 
-`restrict_invites_to_lobby_owner` requires the April 2026 GDK (`260400`+). On older editions, posting an update that assigns it fails with `unsupported_on_gdk_edition`.
+`restrict_invites_to_lobby_owner` controls PlayFab Lobby invitations on this
+branch. When true, only the lobby owner can invite.
 
 ```gdscript
 class_name PlayFabLobbyJoinConfig
@@ -220,9 +221,8 @@ func clear_restrict_invites_to_lobby_owner() -> void
 
 `join_arranged_lobby_async()` initializes a newly created lobby from these four
 fields; later joiners do not reconfigure it. The three scalar fields always
-resolve to a native value. The invitation bool defaults to `false`, and older
-GDK builds reject only an explicit `true`. The canonical defaults, presence
-contract, compile-time edition gate, and invitation-surface distinction live in
+resolve to a native value. The invitation bool defaults to `false`. The
+canonical defaults, presence contract, and invitation-surface distinction live in
 `addons/godot_playfab/doc_classes/PlayFabLobbyJoinConfig.xml`.
 
 Titles should set capacity at join time instead of shrinking the lobby after
@@ -853,7 +853,6 @@ Use stable error codes so GDScript callers can branch:
 "lobby_update_failed"
 "lobby_update_start_failed"
 "lobby_disconnected"
-"unsupported_on_gdk_edition"
 "match_ticket_completed_failed"
 "match_ticket_cancel_lost_race"
 "match_ticket_create_failed"
@@ -866,10 +865,6 @@ Use stable error codes so GDScript callers can branch:
 `invalid_arranged_lobby_config` means the arranged join's capacity, access
 policy, or owner migration policy failed local validation before native
 allocation or narrowing; the result carries `E_INVALIDARG`.
-
-`unsupported_on_gdk_edition` with `E_NOTIMPL` means an arranged join requested
-owner-only PlayFab Lobby invitations from an addon compiled against a
-pre-April-2026 GDK.
 
 All validation failures must return an already-completed `Signal` with a failed `PlayFabResult`.
 
@@ -884,7 +879,7 @@ Add GUT coverage under `tests\godot\playfab\tests\` for:
   `PlayFabLobbyConfig` constants, and member-property round trips;
 - initialized-user arranged-join validation for capacity boundaries,
   overflow-before-narrowing, access/migration values, exact messages,
-  `E_INVALIDARG`, edition-gated owner-only invitations, and member-property
+  `E_INVALIDARG`, owner-only invitations, and member-property
   validation precedence;
 - invalid lobby configs, join identifiers, arranged-lobby connection strings, searches, and ticket configs;
 - local/remote matchmaking-member separation, remote premade validation, and join-ticket argument ordering;

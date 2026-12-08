@@ -134,8 +134,26 @@
             }
         },
         {
+            "name": "official",
+            "displayName": "Official addon package with initialization telemetry (Debug; requires Microsoft.Xbox.Telemetry)",
+            "inherits": "addon-package",
+            "binaryDir": "${sourceDir}/build/official",
+            "cacheVariables": {
+                "GODOT_ADDON_TELEMETRY": "ON"
+            }
+        },
+        {
+            "name": "official-release",
+            "displayName": "Official addon package with initialization telemetry (Release; requires Microsoft.Xbox.Telemetry)",
+            "inherits": "addon-package-release",
+            "binaryDir": "${sourceDir}/build/official-release",
+            "cacheVariables": {
+                "GODOT_ADDON_TELEMETRY": "ON"
+            }
+        },
+        {
             "name": "installed-gdk",
-            "displayName": "Installed GDK on disk, Debug (no vcpkg required; GameInput via NuGet)",
+            "displayName": "Current branch GDK on disk, Debug (no vcpkg required; GameInput via NuGet)",
             "inherits": "_base",
             "binaryDir": "${sourceDir}/build/installed-gdk",
             "cacheVariables": {
@@ -146,7 +164,7 @@
         },
         {
             "name": "installed-gdk-release",
-            "displayName": "Installed GDK on disk, Release (no vcpkg required; GameInput via NuGet)",
+            "displayName": "Current branch GDK on disk, Release (no vcpkg required; GameInput via NuGet)",
             "inherits": "installed-gdk",
             "binaryDir": "${sourceDir}/build/installed-gdk-release",
             "cacheVariables": {
@@ -165,6 +183,17 @@
                 "BUILD_GODOT_GAMEINPUT": "OFF",
                 "BUILD_GODOT_PLAYFAB": "OFF",
                 "GDK_BUILD_TESTS": "ON"
+            }
+        },
+        {
+            "name": "debug-analysis",
+            "displayName": "Isolated optimized Debug analysis",
+            "inherits": "default",
+            "binaryDir": "${sourceDir}/build/debug-analysis",
+            "cacheVariables": {
+                "GODOT_MSVC_HARDENING": "ON",
+                "GODOT_MSVC_ANALYSIS_DEBUG_OPTIMIZATION": "ON",
+                "GODOT_PRIVATE_CPP_ROOT": ""
             }
         },
         {
@@ -193,6 +222,11 @@
         }
     ],
     "buildPresets": [
+        {
+            "name": "debug-analysis",
+            "configurePreset": "debug-analysis",
+            "configuration": "Debug"
+        },
         {
             "name": "debug",
             "displayName": "Debug",
@@ -274,6 +308,28 @@
             "name": "release-addon-package",
             "displayName": "Release (drop-in addon package)",
             "configurePreset": "addon-package-release",
+            "configuration": "Release",
+            "targets": [
+                "godot_gdk",
+                "godot_playfab",
+                "godot_gameinput"
+            ]
+        },
+        {
+            "name": "debug-official",
+            "displayName": "Debug (official addon package with telemetry)",
+            "configurePreset": "official",
+            "configuration": "Debug",
+            "targets": [
+                "godot_gdk",
+                "godot_playfab",
+                "godot_gameinput"
+            ]
+        },
+        {
+            "name": "release-official",
+            "displayName": "Release (official addon package with telemetry)",
+            "configurePreset": "official-release",
             "configuration": "Release",
             "targets": [
                 "godot_gdk",

@@ -6,14 +6,6 @@ This is the landing page for the `godot_gdk` docs set.
 
 ## Current implementation status
 
-**Privacy disclosure:** successful unpackaged development initialization may
-write a local ETW event when a local consumer enables it. Packaged and release
-games are excluded. This implementation does not upload events or configure a
-cloud destination. See Microsoft's
-[Privacy Statement](https://privacy.microsoft.com/privacystatement).
-Configured PFN/publisher metadata is derived with BCrypt from manifest identity;
-the addon does not import Windows appmodel runtime APIs.
-
 ### Implemented now
 
 - root singleton registration through `GDK`
@@ -39,7 +31,7 @@ the addon does not import Windows appmodel runtime APIs.
 - capture metadata + capture-state service (`GDK.capture`)
 - launcher service (`GDK.launcher`) — `XLaunchUri` only
 - display service (`GDK.display`) — `XDisplay.h` HDR mode + idle-timeout deferrals
-- activation service (`GDK.activation`) — activation events via `XGameActivation.h` (April 2026+ editions) or `XGameProtocol.h` / `XGameInvite.h` (October 2025 editions)
+- activation service (`GDK.activation`) — activation events via `XGameActivation.h`
 - networking service (`GDK.networking`) — `XNetworking.h` preferred multiplayer port, connectivity hints, NSAL security information, and TCP queued-receive-buffer configuration/statistics
 - XStore commerce service (`GDK.store`)
 - dispatch-backed manager wait ops
@@ -55,6 +47,13 @@ the addon does not import Windows appmodel runtime APIs.
   C API drives the XBOX-backed save flow.
 - Server / admin / private Microsoft GDK surfaces remain out of scope for the public
   PC client wrappers.
+
+## Initialization telemetry
+
+Official builds can record a development-only event after each successful
+`GDK.initialize()`. Source builds with the default presets contain no telemetry
+code. Set `GODOT_ADDON_SUPPRESS_TELEMETRY` to any nonempty value to stop it. See
+[`initialization-telemetry.md`](../initialization-telemetry.md).
 
 ## Testing this addon
 

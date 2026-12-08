@@ -393,8 +393,7 @@ results. Storage types accepted are `trusted_platform`, `global`, and
 `XboxMultiplayerActivity` is the XSAPI-backed Multiplayer Activity (MPA) layer
 plus recent-players staging. Invite launch notifications are forwarded from
 `XboxActivation`, which owns the addon's single native activation subscription
-(`XGameActivationRegisterForEvent` on April 2026+, or the `XGameProtocol` /
-`XGameInvite` registrations on October 2025).
+through `XGameActivationRegisterForEvent`.
 
 It currently exposes:
 
@@ -540,11 +539,9 @@ release path.
 
 ## Activation service
 
-`XboxActivation` owns the addon's single native activation registration
-(`XGameActivationRegisterForEvent` on April 2026+ editions, or the
-`XGameProtocol` / `XGameInvite` registrations on October 2025) and fans
-protocol, file, and invite activation dictionaries out to script and interested
-services.
+`XboxActivation` owns the addon's single native activation registration through
+`XGameActivationRegisterForEvent` and fans protocol, file, and invite
+activation dictionaries out to script and interested services.
 
 It currently exposes:
 

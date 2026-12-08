@@ -166,9 +166,8 @@ public:
 //
 // Presence here does NOT mean what it means on PlayFabLobbyUpdateConfig. The
 // three scalar native fields are mandatory, so presence selects between an
-// explicit value and 8 / Private / Automatic. The edition-gated invitation
-// bool defaults to false; older builds reject only an explicit true request.
-// clear_*() restores the field's default and marks it unassigned.
+// explicit value and 8 / Private / Automatic. The invitation bool defaults to
+// false; clear_*() restores the field's default and marks it unassigned.
 class PlayFabLobbyJoinConfig : public RefCounted {
     GDCLASS(PlayFabLobbyJoinConfig, RefCounted);
 
@@ -218,9 +217,6 @@ public:
     void set_restrict_invites_to_lobby_owner(bool p_restrict);
     bool has_restrict_invites_to_lobby_owner() const;
     void clear_restrict_invites_to_lobby_owner();
-#ifdef GODOT_PLAYFAB_TEST_HOOKS
-    bool _test_supports_restrict_invites_to_lobby_owner() const;
-#endif
 };
 
 // Mirrors PFLobbySearchFriendsFilter. When assigned to a search config, the

@@ -77,6 +77,11 @@ ambiguous occurrences it finds so you can review them by hand.
 - `cmake/GDKDependencies.cmake`, `GDK_VERSION`, `gdk_edition.h`, and prose that
   refers to the Microsoft GDK product itself.
 
+This section describes the v0.3 migration only. Since `2604.5.0`, each branch
+supports one GDK family. See
+[GDK branches and support](../branching-and-gdk-support.md) for the current
+branch model.
+
 ## GDScript type mapping
 
 | Before | After |

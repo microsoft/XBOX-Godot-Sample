@@ -1,7 +1,6 @@
 extends "res://addons/godot_gdk_tests/gdk_test_base.gd"
 ## Surface + validation coverage for `XboxActivation` (`GDK.activation`).
-## Wraps `XGameActivation.h` (modern replacement for the deprecated
-## `XGameProtocol.h` registration).
+## Wraps `XGameActivation.h`.
 
 func before_each() -> void:
 	reset_runtime()

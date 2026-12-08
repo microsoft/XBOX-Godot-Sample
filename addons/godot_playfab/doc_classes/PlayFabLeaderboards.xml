@@ -27,7 +27,7 @@
 			<param index="3" name="page_size" type="int" default="10" />
 			<param index="4" name="version" type="int" default="-1" />
 			<description>
-				Queries a page of leaderboard rows for the specified [param user].
+				Queries a page of leaderboard rows for the specified [param user]. [param start_position] is 1-based. [param start_position] and [param page_size] go to the native API unchanged; the service enforces its own limits (for example, [param page_size] from 1 to 100). A value below 0 or above 4294967295 fails with [code]invalid_start_position[/code] or [code]invalid_page_size[/code].
 			</description>
 		</method>
 		<method name="get_leaderboard_around_user_async">
@@ -37,7 +37,7 @@
 			<param index="2" name="max_surrounding_entries" type="int" default="10" />
 			<param index="3" name="version" type="int" default="-1" />
 			<description>
-				Queries leaderboard rows centered around the specified [param user].
+				Queries leaderboard rows centered around the specified [param user]. [param max_surrounding_entries] is the total number of neighboring rows, which the service normally splits above and below the user. The value goes to the native API unchanged. A value below 0 or above 4294967295 fails with [code]invalid_max_surrounding_entries[/code].
 			</description>
 		</method>
 		<method name="get_friend_leaderboard_async">

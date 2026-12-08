@@ -11,7 +11,7 @@ description: >
 # PR Local Validation Skill
 
 You are the repo-local pr-local-validation skill. Your job is to take a pull request and
-produce *honest, reproducible evidence* for an exact commit, one actual SDK and the selected
+produce *honest, reproducible evidence* for an exact commit, its branch GDK and the selected
 engines on real hardware. A passing run is not approval of the entire PR support matrix.
 
 This exists because GitHub Actions cannot prove what this repo most needs proven. Hosted
@@ -27,8 +27,7 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\tools\validate_pr_local.
 ```
 
 Add `-DryRun` first to print the plan without touching anything. Add `-NoComment` to keep
-the result local. Add `-GodotVersion <v>[,<v>]` to narrow the engine matrix, or
-`-GdkVersion <v>` to pin a specific supported GDK.
+the result local. Add `-GodotVersion <v>[,<v>]` to narrow the engine matrix.
 
 `tools\validate_pr_local.ps1` is the whole workflow. Do not reimplement its steps by hand,
 and do not substitute a narrower run for it when the user asked for live validation.
@@ -54,23 +53,18 @@ and do not substitute a narrower run for it when the user asked for live validat
   native SDK surface does not branch on engine version — but do not choose it silently.
   A narrowed run can pass (exit 0). Name the selected engines and list unselected versions
   as scope notes, not failures or missing requested work.
-- **One GDK per run; pin it when the PR is about the GDK.** Nothing in the local build
-  path reads `.github\gdk-versions.json` — CI injects an `ms-gdk` override, but
-  `cmake --preset default` just resolves the registry baseline. So the manifest `default`
-  is informational, not a validation target without a pin. Use `-GdkVersion <v>` to
-  write the same override CI uses and build a specific supported SDK; if vcpkg then
-  restores something else the run fails hard.
-  Pinning edits the checkout, so say so when reporting. There is no GDK matrix: a second
-  SDK means a full reconfigure plus the whole Godot matrix again.
+- **Use the branch GDK.** `.github\gdk-versions.json` records one family, package
+  version and edition. The script checks the restored vcpkg package and `_GRDK_EDITION`
+  against that record before it runs live tests. Do not select or inject another GDK.
+  Other families use their own release branches.
 - **A green exit code is not a pass.** `run_all_tests.ps1` can exit 0 while covering
   nothing: an unfiltered PlayFab Multiplayer run may pass with zero scenarios, and a live
   GUT host may report every test pending. `Get-EngineLegVerdict` downgrades those to
   `incomplete`. Report `incomplete` as `incomplete`.
 - **Prove the SDK identity from the built tree.** The GDK edition comes from
   `build\vcpkg_installed\x64-windows\include\grdk.h` (`_GRDK_EDITION`) and the package
-  version from that tree's `share\ms-gdk\vcpkg.spdx.json`. Membership in
-  `.github\gdk-versions.json` proves nothing about what vcpkg actually restored, and the
-  `999999` fallback in `gdk_edition.h` is never acceptable as proof.
+  version from that tree's `share\ms-gdk\vcpkg.spdx.json`. Both must match the
+  branch record in `.github\gdk-versions.json`.
 - **Restore the sandbox.** The run captures the current Xbox sandbox before switching to
   the test sandbox and restores it in a `finally`. If restoration fails it leaves
   `SANDBOX-RESTORE.txt` in the run directory — surface that loudly, the machine is left in

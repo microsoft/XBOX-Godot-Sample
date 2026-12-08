@@ -8,10 +8,13 @@ This document defines a **GDScript-first** plan for the `godot_gdk` Godot GDExte
 
 The core architectural rule is: **C++ is internal; GDScript is the primary public surface**. Xbox Services wrappers are scoped to the public `xsapi-c` headers and are exposed as service namespaces under the single `GDK` singleton.
 
-## Design goals
+Both vcpkg and installed-GDK builds link release XSAPI statically inside
+`godot_gdk`. XSAPI handles remain inside that DLL. No XSAPI Thunks DLL is
+required or deployed, including for Debug addon builds. See
+[`build-and-loading.md`](../docs/gdk/build-and-loading.md#xsapi-linkage-and-redistribution)
+for the linkage evidence.
 
-The shared local-capture development initialization telemetry design and its
-approval/implementation ledger live in [initialization-telemetry.md](initialization-telemetry.md).
+## Design goals
 
 1. **GDScript-first API**: snake_case methods, signals, Godot types, no raw native handles.
 2. **GDExtension-only**: no custom Godot fork required.
@@ -34,13 +37,13 @@ approval/implementation ledger live in [initialization-telemetry.md](initializat
 | Multiplayer activity | Implemented and capped | `GDK.multiplayer_activity` is the only multiplayer-related Xbox Services surface |
 | Stats | Implemented | `GDK.stats` wraps `title_managed_statistics_c.h` and `user_statistics_c.h` for single/multiple-stat reads, staged merge writes plus replace-all/delete writes, tracking, and cache access |
 | Leaderboards | Implemented | `GDK.leaderboards` wraps read-only `leaderboard_c.h` queries and pagination |
-| Privacy | Implemented | `GDK.privacy` wraps `privacy_c.h` permission checks and avoid/mute list reads; list-change handlers are not exported by the public XSAPI thunk libraries used by the addon |
+| Privacy | Implemented | `GDK.privacy` wraps `privacy_c.h` permission checks and avoid/mute list reads; list-change handlers remain outside the supported wrapper surface |
 | Profile | Implemented | `GDK.profile` wraps `profile_c.h` profile lookup APIs |
 | String verification | Implemented | `GDK.string_verify` wraps `string_verify_c.h` text verification APIs |
 | Title Storage | Implemented | `GDK.title_storage` wraps `title_storage_c.h`; do not confuse with PlayFab Game Saves or `XGameSaveFiles` |
 | Capture | Implemented | `GDK.capture` wraps PC-supported `XAppCapture` metadata/state APIs; console-only paths excluded |
 | Display | Implemented | `GDK.display` wraps `XDisplay.h`: HDR mode probe/enable and idle display-timeout deferrals |
-| Game activation events | Implemented | `GDK.activation` wraps `XGameActivation.h` on April 2026+ editions; on October 2025 editions (where `XGameActivation.h` is absent) it transparently falls back to `XGameProtocol.h` + `XGameInvite.h`. The backend is selected at compile time via `grdk.h`'s `_GRDK_EDITION`; the public surface is identical either way. |
+| Game activation events | Implemented | `GDK.activation` wraps `XGameActivation.h`; no older activation backend is supported on this branch. |
 | Text-to-speech | Implemented | `GDK.speech` wraps `XSpeechSynthesizer.h`: enumerate installed voices, select default/custom voice, and synthesize text/SSML to WAV/PCM bytes locally (no network) |
 | Events | Implemented | `GDK.events` wraps the per-title `XGameEvent.h` writer (`XGameEventWrite`) for GDK-native in-game telemetry. Complementary to PlayFab analytics. The `events_c.h` Xbox Services configuration/tuning APIs (`XblEventsSet*`) remain internal-gated and unwrapped |
 | Game Save (files) | Implemented | `GDK.game_save` wraps `XGameSaveFiles.h` (`XGameSaveFilesGetFolderWithUiAsync`, `XGameSaveFilesGetRemainingQuota`) for GDK-native file-style saves backed by Connected Storage. Requires the title's Partner Center Xbox services configuration (`TitleId`/`MSAAppId`, matching SCID, Connected Storage enabled) and registered package identity. Unrelated to Xbox Services Title Storage (`GDK.title_storage`). The richer `XGameSave.h` connected-storage container API is intentionally left unwrapped (overlaps PlayFab Game Saves) |
@@ -66,7 +69,7 @@ approval/implementation ledger live in [initialization-telemetry.md](initializat
 | `GDK.profile` | `XblProfileGetUserProfileAsync`, `XblProfileGetUserProfileResult`, `XblProfileGetUserProfilesAsync`, `XblProfileGetUserProfilesResultCount`, `XblProfileGetUserProfilesResult`, `XblProfileGetUserProfilesForSocialGroupAsync`, `XblProfileGetUserProfilesForSocialGroupResultCount`, `XblProfileGetUserProfilesForSocialGroupResult` | Query one profile, multiple profiles by XUID list, or profiles for a named social group. |
 | `GDK.string_verify` | `XblStringVerifyStringAsync`, `XblStringVerifyStringResultSize`, `XblStringVerifyStringResult`, `XblStringVerifyStringsAsync`, `XblStringVerifyStringsResultSize`, `XblStringVerifyStringsResult` | Verify one string or a batch of strings and return per-string result dictionaries. |
 | `GDK.title_storage` | `XblTitleStorageGetQuotaAsync`, `XblTitleStorageGetQuotaResult`, `XblTitleStorageGetBlobMetadataAsync`, `XblTitleStorageGetBlobMetadataResult`, `XblTitleStorageBlobMetadataResultGetItems`, `XblTitleStorageBlobMetadataResultHasNext`, `XblTitleStorageBlobMetadataResultGetNextAsync`, `XblTitleStorageBlobMetadataResultGetNextResult`, `XblTitleStorageBlobMetadataResultDuplicateHandle`, `XblTitleStorageBlobMetadataResultCloseHandle`, `XblTitleStorageDownloadBlobAsync`, `XblTitleStorageDownloadBlobResult`, `XblTitleStorageUploadBlobAsync`, `XblTitleStorageUploadBlobResult`, `XblTitleStorageDeleteBlobAsync` | Query quota, list paged metadata, download blobs via metadata discovery, upload bytes, and delete blobs. |
-| `GDK.multiplayer_activity` | `XblMultiplayerActivityUpdateRecentPlayers`, `XblMultiplayerActivityFlushRecentPlayersAsync`, `XblMultiplayerActivitySetActivityAsync`, `XblMultiplayerActivityGetActivityAsync`, `XblMultiplayerActivityGetActivityResultSize`, `XblMultiplayerActivityGetActivityResult`, `XblMultiplayerActivityDeleteActivityAsync`, `XblMultiplayerActivitySendInvitesAsync` | This is the only multiplayer-related Xbox Services surface. Invite launch events are forwarded from `GDK.activation`'s single activation-event owner (one `XGameActivationRegisterForEvent` registration on April 2026+, or the `XGameProtocol` / `XGameInvite` registrations on October 2025) rather than registering another native activation callback. |
+| `GDK.multiplayer_activity` | `XblMultiplayerActivityUpdateRecentPlayers`, `XblMultiplayerActivityFlushRecentPlayersAsync`, `XblMultiplayerActivitySetActivityAsync`, `XblMultiplayerActivityGetActivityAsync`, `XblMultiplayerActivityGetActivityResultSize`, `XblMultiplayerActivityGetActivityResult`, `XblMultiplayerActivityDeleteActivityAsync`, `XblMultiplayerActivitySendInvitesAsync` | This is the only multiplayer-related Xbox Services surface. Invite launch events are forwarded from `GDK.activation`'s single `XGameActivationRegisterForEvent` owner rather than registering another native activation callback. |
 
 #### Accepted Xbox Services wrappers
 
@@ -77,8 +80,8 @@ approval/implementation ledger live in [initialization-telemetry.md](initializat
 
 Do not expose wrappers for:
 
-- `XGameProtocol.h` — not a *public* wrapper surface. On April 2026+ editions `XGameProtocolRegisterForActivation` / `XGameProtocolUnregisterForActivation` are explicitly `__declspec(deprecated)` and superseded by `XGameActivationRegisterForEvent` / `XGameActivationUnregisterForEvent`; on October 2025 editions (no `XGameActivation.h`) `GDK.activation` uses them internally as the protocol-activation backend. Either way, consume `GDK.activation.protocol_activated` — never a standalone `XGameProtocol` wrapper.
-- `XGameInvite.h` — not a *public* wrapper surface. On April 2026+ editions every entry point (`XGameInviteRegisterForEvent`, `XGameInviteRegisterForPendingEvent`, the matching `Unregister` calls, and `XGameInviteAcceptPendingInvite`) is `__declspec(deprecated)` and the SDK points each one at the `XGameActivation*` equivalent; on October 2025 editions `GDK.activation` uses them internally as the pending/accepted-invite backend. Consume `GDK.activation` (the `pending_invite_received` and `invite_accepted` signals plus `accept_pending_invite()`); `XboxMultiplayerActivity` subscribes to `GDK.activation`'s internal event fan-out and must not register its own native activation callback.
+- `XGameProtocol.h` — not a public wrapper surface. Its activation APIs are superseded by `XGameActivationRegisterForEvent` / `XGameActivationUnregisterForEvent`. Consume `GDK.activation.protocol_activated`; do not add a standalone wrapper.
+- `XGameInvite.h` — not a public wrapper surface. Its invite APIs are superseded by the `XGameActivation*` APIs. Consume `GDK.activation` signals and `accept_pending_invite()`; `XboxMultiplayerActivity` subscribes to its internal event fan-out and must not register a separate native activation callback.
 
 > Note: `XGameEvent.h`'s `XGameEventWrite` is **wrapped** by `GDK.events` (see the Events scope row and the `GDK.events` service section) and is intentionally not listed here.
 
@@ -93,7 +96,7 @@ Do not expose wrappers for:
 - `game_invite_c.h` legacy/deprecated invite APIs
 - `events_c.h` Xbox Services configuration/tuning APIs (`XblEventsSet*`); the per-title in-game event *writer* is wrapped instead via `GDK.events` → `XGameEventWrite` (`XGameEvent.h`). `XblEventsWriteInGameEvent` is an alternate write path and remains unwrapped in favor of the primary `XGameEventWrite`
 - generic public `notification_c.h` subscription wrappers; use notification/RTA plumbing internally only if a wrapped service requires it
-- `XblPrivacyAddMuteListChangedHandler`, `XblPrivacyRemoveMuteListChangedHandler`, `XblPrivacyAddBlockListChangedHandler`, and `XblPrivacyRemoveBlockListChangedHandler` while the addon links against `Microsoft.Xbox.Services.C.Thunks`; these header-declared APIs are not exported by the public thunk libraries
+- `XblPrivacyAddMuteListChangedHandler`, `XblPrivacyRemoveMuteListChangedHandler`, `XblPrivacyAddBlockListChangedHandler`, and `XblPrivacyRemoveBlockListChangedHandler`; static XSAPI linkage does not expand this deliberately excluded public wrapper surface
 - deprecated social, presence, and statistics subscription APIs
 - direct `XblSocialGetSocialRelationshipsAsync` relationship paging; the public social graph remains Social Manager-backed
 
@@ -109,7 +112,7 @@ Wrapping native state in Godot objects such as `XboxUser`, `XboxLeaderboard`, an
 
 ### Why service namespaces instead of a flat root
 
-Microsoft documents stats/leaderboards, privacy, presence, social graph, profile, string verification, and Title Storage as distinct Xbox Services systems ([Stats and Leaderboards](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/player-data/stats-leaderboards/live-stats-leaderboards-nav?view=gdk-2510), [Presence overview](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/community/presence/live-presence-overview?view=gdk-2604), [Social Manager overview](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/community/social-manager/live-social-manager-overview?view=gdk-2604)).
+Microsoft documents stats/leaderboards, privacy, presence, social graph, profile, string verification, and Title Storage as distinct Xbox Services systems ([Stats and Leaderboards](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/player-data/stats-leaderboards/live-stats-leaderboards-nav?view=gdk-2604), [Presence overview](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/community/presence/live-presence-overview?view=gdk-2604), [Social Manager overview](https://learn.microsoft.com/en-us/gaming/gdk/docs/services/community/social-manager/live-social-manager-overview?view=gdk-2604)).
 
 Mirroring that separation in the public API makes partial initialization, documentation, testing, and feature flags clearer. The `GDK` root singleton still gives the convenience of one entry point, but the Xbox Services surface is partitioned into `GDK.achievements`, `GDK.stats`, `GDK.leaderboards`, `GDK.privacy`, `GDK.presence`, `GDK.social`, `GDK.profile`, `GDK.string_verify`, and `GDK.title_storage`.
 
@@ -1389,6 +1392,13 @@ gated by per-service enable flags.
 3. **Soft-fail outside supported runtimes**
    - editor should still load docs/classes
    - runtime-only methods return unavailable errors instead of crashing
+
+4. **Initialization telemetry is a build option**
+   - `GODOT_ADDON_TELEMETRY` (default OFF) compiles the shared
+     `addons/initialization_telemetry/` event code; OFF builds contain only
+     no-op hooks
+   - see [`gdext-telemetry.md`](gdext-telemetry.md) for the event, the
+     eligibility rules, and the `GODOT_ADDON_SUPPRESS_TELEMETRY` opt-out
 
 ## Rollout
 

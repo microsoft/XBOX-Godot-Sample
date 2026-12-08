@@ -2,8 +2,8 @@
 
 This repo runs its CI on GitHub Actions, on GitHub-hosted runners, split across
 two workflows by trigger model. Both share one **build-once / test-across-Godot**
-model (see [below](#build-once-per-gdk-test-across-godot-versions)): the native
-addon DLLs are built once per Microsoft GDK edition, the build output is cached +
+model (see [below](#build-once-per-branch-gdk-test-across-godot-versions)): the native
+addon DLLs are built once against the GDK pinned for that branch, the build output is cached +
 handed off as an artifact, and the test tiers consume that output without
 rebuilding.
 
@@ -17,16 +17,16 @@ single aggregate check **`PR gates`**.
 | Gate selection | `pr-gates.yml` (`scope`) | always | `ubuntu-latest` |
 | CI lint (selector tests, actionlint, PowerShell parse) | `pr-gates.yml` (`ci-lint`) | always | `ubuntu-latest` |
 | GDScript parse | `pr-gates.yml` (`parse-gate`) | any parse scope selected; only those scopes | `windows-latest`, **matrixed over Godot versions** |
-| Native build (+ C++ doctest) | `pr-gates.yml` (`build`) | any addon or doctest selected; only those addons | `windows-2022`, **default GDK edition** |
+| Native build (+ C++ doctest) | `pr-gates.yml` (`build`) | any addon or doctest selected; only those addons | `windows-2022`, **branch GDK** |
 | Offline tier (load/smoke + non-live GUT) | `pr-gates.yml` (`test-offline`) | any coverage host selected; only those hosts | `windows-2022`, **default Godot** |
 | Editor tools (native-free) | `pr-gates.yml` (`editortools`) | editor-tool sources/tests changed | `windows-latest`, **matrixed over Godot versions** |
 | Fuzz replay | `pr-gates.yml` (`fuzz-replay`) | fuzzed production sources or harnesses changed; only those targets | `windows-2022` (pinned — see below) |
 | C# facade parity | `pr-gates.yml` (`csharp`) | C# facades, their tests, or `doc_classes` changed | `windows-latest`, .NET 8 SDK |
 | GDK release watch checks | `pr-gates.yml` (`gdk-watch`) | GDK release watcher/assessor helpers, their tests, their workflows, or `.github/aw/` changed | `ubuntu-latest` |
 | **Aggregate (required check)** | `pr-gates.yml` (`PR gates`) | always | `ubuntu-latest` |
-| Native build + C++ doctest | `playfab-live-nightly.yml` (`build`) | nightly `schedule` + `workflow_dispatch` | `windows-2022`, **matrixed over GDK editions** |
-| Offline tier (load/smoke + non-live GUT) | `playfab-live-nightly.yml` (`test-offline`) | same | `windows-2022`, **GDK editions × Godot supported** |
-| PlayFab live (read + write) | `playfab-live-nightly.yml` (`playfab-live`) | same | `windows-2022`, sandbox title, **GDK editions × default Godot** |
+| Native build + C++ doctest | `playfab-live-nightly.yml` (`build`) | nightly `schedule` + `workflow_dispatch` | `windows-2022`, **branch GDK** |
+| Offline tier (load/smoke + non-live GUT) | `playfab-live-nightly.yml` (`test-offline`) | same | `windows-2022`, **branch GDK × Godot supported** |
+| PlayFab live (read + write) | `playfab-live-nightly.yml` (`playfab-live`) | same | `windows-2022`, sandbox title, **branch GDK × default Godot** |
 
 `workflow_dispatch` of `pr-gates.yml` and the nightly always run the **full**
 set; only `pull_request` and `push` are scoped.
@@ -42,7 +42,6 @@ the push range (`before..after`). It writes one job output per gate and a
 | --- | --- |
 | `addons/godot_gdk/**`, `tests/godot/gdk/**`, `sample/tutorial_gdk/**` | GDK build + GDK host, GDK parse scopes; doctest/fuzz only when their production sources change |
 | `addons/godot_playfab/**`, `tests/godot/playfab/**`, `sample/tutorial_playfab/**` | PlayFab build + PlayFab host (built **without** GDK), PlayFab parse scopes |
-| `addons/initialization_telemetry/**` | GDK + PlayFab builds/hosts and C++ doctest; no GameInput or editor-tool scope |
 | `addons/godot_gameinput/**`, `tests/godot/gameinput/**`, `sample/tutorial_gameinput/**` | GameInput build + host, GameInput parse scopes |
 | `addons/godot_gdk_editortools/**`, `tests/godot/gdk/tests/editortools/**` | `editortools` lane only (no native build) |
 | `addons/godot_gdk/tests_support/**` (shared GUT bases) | the hosts that use the changed base (the GDK base also feeds PlayFab, which extends it; `test_env.gd` feeds every host + editor tools) |
@@ -54,11 +53,17 @@ the push range (`before..after`). It writes one job output per gate and a
 | `.github/godot-versions.json`, `.github/actions/setup-godot/**` | all hosts + editor tools + full parse |
 | `.github/gdk-versions.json`, `cmake/GDKDependencies.cmake` | GDK + PlayFab |
 | `pr-gates.yml`, `tools/ci/pr_gate_*`, root `CMakeLists.txt`/presets, `godot-cpp`, `vcpkg*.json`, `.gitmodules` | **full** set |
+| `cmake/GodotCppPackage.cmake`, Spectre/SourceLink/package-checksum/GDK-metadata helpers, `tools/ci/tests/build_{helpers,policy}.test.ps1` | **full** set |
 | `docs/**`, `spec/**`, `*.md`, `.github/instructions/**`, other workflows | nothing beyond `scope` + `ci-lint` |
 | **Any path without a rule** | **full** set, with a warning listing the path |
 
 Notes:
 
+- **Build-policy tests are local fixtures.** `ci-lint` runs the portable helper
+  tests. The Windows `build` job also runs the native package and hardening
+  fixtures. It explicitly installs or verifies the VS2022 Spectre component
+  for those fixtures. Default addon hardening remains OFF. These results are
+  part of `PR gates`; no private feed or package is used.
 - **Unknown paths fail safe.** A path no rule matches selects the full set and is
   listed under a warning in the job summary. Add a rule instead of living with it.
 - **Malformed selector output fails the run**; an empty selection is valid.
@@ -99,13 +104,13 @@ with `if: always()`, needs every gate, and passes only when:
 - every **selected** gate succeeded, and every **unselected** gate was skipped.
 
 **Rollout (repo admin):** in *Settings → Branches* (or the ruleset) for `main`
-and `experimental/dotnet`, replace the old required checks (`parse-gate (…)`,
+and the `release/**` branches, replace the old required checks (`parse-gate (…)`,
 `build`, `test-offline`, `fuzz-replay`, `csharp`) with the single **`PR gates`**
 check. Do this right after the change merges. Until then, the old names never
 report on new PRs and those PRs wait on them. Because `pr-gates.yml` has no
 `paths-ignore`, `PR gates` reports on every PR, including docs-only PRs.
 
-## Build once per GDK, test across Godot versions
+## Build once per branch GDK, test across Godot versions
 
 The addon `.gdextension` files declare `compatibility_minimum = "4.5"` and bind
 through the GDExtension interface bundled in the pinned `godot-cpp` submodule.
@@ -115,17 +120,17 @@ newer 4.x, but is rejected by any engine older than *N*. So the `godot-cpp` pin
 **must track the oldest supported Godot line** (currently the `4.5` branch, whose
 bundled API is `4.5`); a build against a newer line (e.g. `4.6`) would fail to
 load on 4.5.1 even though the manifest claims `4.5`. With the pin on 4.5, **one
-native build per GDK edition is valid across the whole Godot 4.x test matrix**.
+native build for the branch GDK is valid across the whole Godot 4.x test matrix**.
 CI exploits this: it never rebuilds the
 DLLs per Godot version. Two shared local composite actions implement the model so
 `pr-gates.yml` and `playfab-live-nightly.yml` reuse one implementation:
 
-- **`.github/actions/build-addons`** — builds the addons against one GDK edition
-  and packages the output. Inputs: `gdk_version` (ms-gdk port version; blank =
-  registry baseline), `artifact_name`, `components` (comma-separated subset of
+- **`.github/actions/build-addons`** — builds the addons against the GDK pinned
+  by `.github/gdk-versions.json` and `vcpkg.json`, then packages the output.
+  Inputs: `artifact_name`, `components` (comma-separated subset of
   `gdk,playfab,gameinput`; default all; blank = doctest-only), `doctest`
-  (default `true`). It exports `VCPKG_ROOT`, pins the edition via a `vcpkg.json`
-  `overrides` entry, restores the per-edition **per-scope** build cache,
+  (default `true`). It exports `VCPKG_ROOT`, restores the branch-GDK **per-scope**
+  build cache,
   configures `cmake --preset default` with explicit `BUILD_GODOT_*` /
   `VCPKG_MANIFEST_FEATURES` flags for the selected addons, builds with
   `cmake --build build --preset debug`, runs the C++ doctest **once** when
@@ -156,7 +161,7 @@ Caching is **hybrid**:
   `playfab+doctest`, `all+doctest`). `restore-keys` try the same scope
   (`build-<OS>-gdk-<edition>-<scope>-`) first, then any scope of the edition
   (`build-<OS>-gdk-<edition>-`), to seed a warm vcpkg restore + incremental
-  objects. Editions never cross-contaminate. The cache is saved only on a
+  objects. Different GDK editions never cross-contaminate. The cache is saved only on a
   non-exact restore.
 - **Per-run upload artifact** (`build-pr` for PRs, `build-gdk-<edition>` for the
   nightly) for the intra-run handoff to the test jobs. It carries the
@@ -279,10 +284,11 @@ checked there.
 
 When the selector picks any addon (or the doctest), the PR builds natively and
 runs the offline test tier for **only the selected addons**, via the two shared
-composites ([above](#build-once-per-gdk-test-across-godot-versions)):
+composites ([above](#build-once-per-branch-gdk-test-across-godot-versions)):
 
-- **`build`** (`windows-2022`) — uses the **default** GDK edition from
-  `gdk-versions.json` and `uses: ./.github/actions/build-addons` with
+- **`build`** (`windows-2022`) — uses the GDK pinned for the current branch in
+  `.github/gdk-versions.json` and `vcpkg.json`, and
+  `uses: ./.github/actions/build-addons` with
   `components` / `doctest` from the selector. Produces the `build-pr` artifact +
   the per-scope build cache, and runs the C++ doctest once when selected. (A
   cold cache pays the full ms-gdk + godot-cpp compile; the vcpkg +
@@ -320,9 +326,9 @@ tooling PRs get real signal without a native build: the selector unit tests,
 `tools/**/*.ps1`/`*.psm1`. Workflow or action changes also select whatever runtime
 gates the touched action feeds (table above).
 
-Neither job uses secrets, so both are safe on fork PRs. The PR leg deliberately
-uses the single default GDK + default Godot for the fastest signal; the nightly
-fans the **same** composites across the full GDK × Godot matrix.
+Neither job uses secrets, so both are safe on fork PRs. The PR leg uses the
+branch GDK + default Godot for the fastest signal; the nightly uses the same
+GDK and tests across the supported Godot versions.
 
 ## Fuzz replay
 
@@ -367,10 +373,10 @@ pwsh -File tools/run_fuzz_replay.ps1 -Targets gdk_fuzz_result_formatting,playfab
 
 `-Targets` fails on an unknown or unbuilt target instead of silently skipping it.
 
-## C# facade parity gate (`experimental/dotnet`)
+## C# facade parity gate (`csharp`)
 
-The `experimental/dotnet` branch adds a managed C# facade layer over the native
-addons: `addons/godot_gdk_csharp/`, `addons/godot_playfab_csharp/`, and
+The repository includes a managed C# facade layer over the native addons:
+`addons/godot_gdk_csharp/`, `addons/godot_playfab_csharp/`, and
 `addons/godot_gameinput_csharp/` wrap the same GDExtension singletons the
 GDScript API uses. The facades do **not** re-bind anything — they call straight
 through the native singletons (`GodotObject.Call` / `Get`), so the native DLL
@@ -392,37 +398,29 @@ Godot binary, no native/CMake build, no submodules, and no secrets**. It runs on
 a bare `windows-latest` with only the .NET 8 SDK provisioned by
 `actions/setup-dotnet`, so it is fast and fork-safe.
 
-**Trigger scoping.** The `csharp` job runs on `pull_request` / `push` to both
-`main` and `experimental/dotnet` when the selector picks it: any change under
+**Trigger scoping.** The `csharp` job runs on `pull_request` / `push` to
+`main` and the `release/**` branches when the selector picks it: any change under
 `addons/*_csharp/`, `tests/csharp/`, `tools/run_csharp_tests.ps1`, or an addon's
 `doc_classes/` (the parity source of truth).
 
 ## Nightly: build → offline → live (`playfab-live-nightly.yml`)
 
 The nightly is decomposed into `resolve` → `build` → (`test-offline`,
-`playfab-live`) so the addons are built **once per GDK edition** and that output
-is tested across Godot versions and against the live sandbox without per-leg
-rebuilds:
+`playfab-live`). Each run builds the GDK pinned for the current branch once,
+then tests that output across Godot versions and against the live sandbox:
 
-- **`resolve`** (`ubuntu-latest`) — emits the GDK edition list, the single
+- **`resolve`** (`ubuntu-latest`) — emits the branch GDK edition, the single
   default Godot (live tier), and the Godot `supported` matrix (offline tier).
-- **`build`** (`windows-2022`, matrix = GDK editions) — `uses:
-  ./.github/actions/build-addons` per edition; uploads `build-gdk-<edition>` +
-  the per-edition build cache; runs the C++ doctest once.
-- **`test-offline`** (`windows-2022`, matrix = GDK editions × Godot `supported`)
-  — `needs: build`; `uses: ./.github/actions/run-offline-tier` per
-  edition×version, restoring `build-gdk-<edition>`. This is the build-once /
-  test-many payoff: the load/smoke + non-live GUT run on every supported engine
-  version with **no rebuild**. Each leg uploads
-  `offline-run-summary-gdk-<edition>-godot-<version>`. Gated on
-  `!cancelled() && needs.resolve.result == 'success'` (not plain `success()`),
-  so a single failed `build` edition does **not** skip the rest of the matrix —
-  the affected legs fail loudly at artifact download while the others run.
-- **`playfab-live`** (`windows-2022`, matrix = GDK editions × default Godot) —
-  the live (read + write) tier (below). It also `needs: build` and **restores
-  the per-edition build artifact instead of rebuilding**. Uses the same
-  `!cancelled() && needs.resolve.result == 'success'` gate as `test-offline` to
-  preserve per-edition signal when one build edition fails.
+- **`build`** (`windows-2022`) — uses `./.github/actions/build-addons` once;
+  uploads `build-gdk-<edition>` and caches the build output; runs the C++
+  doctest once.
+- **`test-offline`** (`windows-2022`, matrix = Godot `supported`) — restores
+  `build-gdk-<edition>` and uses `./.github/actions/run-offline-tier`. The
+  load/smoke + non-live GUT tests run on every supported engine version with
+  **no rebuild**. Each leg uploads
+  `offline-run-summary-godot-<version>`.
+- **`playfab-live`** (`windows-2022`, default Godot) — restores the same build
+  artifact instead of rebuilding, then runs the live (read + write) tier below.
 
 ### Live tier
 
@@ -445,41 +443,20 @@ a self-hosted Win11 runner should omit `-SkipOrchestrator` to exercise the full
 orchestrator. The live tier runs only on a nightly schedule and manual
 `workflow_dispatch` (never on `pull_request`), so title secrets are never
 reachable from fork PRs.
-The `workflow_dispatch` form accepts an optional `godot_version` (defaults to the
-manifest `default`) and an optional `gdk_version` (see the GDK edition matrix
-below).
+The `workflow_dispatch` form accepts an optional `godot_version` (defaults to
+the branch's supported engine matrix). The GDK version is fixed by the branch.
 
-### GDK edition matrix
+### Branch GDK pin
 
-The hosted GDK edition matrix is maintained in
-[`.github/gdk-versions.json`](../../.github/gdk-versions.json); the installed-GDK
-allowlist is maintained in
-[`cmake/GDKDependencies.cmake`](../../cmake/GDKDependencies.cmake). Each hosted
-entry is an `ms-gdk` vcpkg port version (`YYMM.N.<build>`, mapping to edition
-`YYMM0N`), and must be published in the public registry at the baseline pinned
-in `vcpkg-configuration.json`.
+Each branch records one GDK family and pinned update in
+[`.github/gdk-versions.json`](../../.github/gdk-versions.json). The same
+`ms-gdk` version is pinned in `vcpkg.json`; CI builds that package once per
+branch. The CMake configure checks that the restored SDK belongs to the branch
+family. A branch must not add another GDK family to its build matrix.
 
-The edition list drives the nightly `build`, `test-offline`, and `playfab-live`
-matrices. The `build` job (via the `build-addons` composite) injects the selected
-`ms-gdk` version as a top-level `overrides` entry in `vcpkg.json` before
-`cmake --preset default`, so vcpkg restores exactly that edition (this automates
-the manual pin documented in
-[getting-started.md](../getting-started.md#switching-gdk-editions-on-the-vcpkg-path)).
-`test-offline` and `playfab-live` then consume that edition's build artifact —
-they do not re-pin or rebuild.
-
-- **`default`** — the single edition the **nightly `schedule`** runs (keeps
-  nightly sandbox load low), and the edition the PR `build` job uses.
-- **`supported`** — the **full matrix**, run on manual `workflow_dispatch`. Pass
-  a version from the `supported` list as `gdk_version` to run just one edition.
-- The `playfab-live` matrix uses `max-parallel: 1` (the legs are live **writes**
-  against the shared sandbox title, so they must serialize) and `fail-fast:
-  false` (one edition failing still reports the others). Each leg uploads its run
-  summary as `playfab-live-run-summary-gdk-<edition>`.
-- An installed edition without a corresponding port in the public registry
-  cannot be added to the hosted matrix. To widen coverage, add an entry whose
-  `version` exists in `microsoft/vcpkg` `versions/m-/ms-gdk.json` reachable from
-  the baseline — no workflow edits are required.
+The `playfab-live` workflow also builds the one GDK package pinned by its branch.
+Its Godot matrix uses `max-parallel: 1` because the legs write to a shared
+sandbox title. Each leg uploads its run summary.
 
 ### Runner provisioning (GDK runs on the hosted runner)
 

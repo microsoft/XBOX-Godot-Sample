@@ -6,14 +6,6 @@ This is the landing page for the `godot_playfab` docs set.
 
 ## Current implementation status
 
-**Privacy disclosure:** successful unpackaged development initialization may
-write a local ETW event when a local consumer enables it. Packaged and release
-games are excluded. This implementation does not upload events or configure a
-cloud destination. See Microsoft's
-[Privacy Statement](https://privacy.microsoft.com/privacystatement).
-Configured PFN/publisher metadata is derived with BCrypt from manifest identity;
-the addon does not import Windows appmodel runtime APIs.
-
 ### Implemented now
 
 - abstract root singleton registration through `PlayFab`
@@ -365,9 +357,8 @@ contract for terminal ordering and retained snapshots.
 `join_arranged_lobby_async` initializes a newly created arranged lobby from
 `PlayFabLobbyJoinConfig`: capacity, access policy, owner migration, and the
 PlayFab Lobby owner-only invitation restriction. The invitation field is
-compile-time edition-gated; see the canonical `PlayFabLobbyJoinConfig` class
-documentation for its older-GDK `false`/`true` behavior. Ordinary
-`join_lobby_async` ignores all four arranged-only fields.
+supported on this branch's GDK. Ordinary `join_lobby_async` ignores all four
+arranged-only fields.
 
 ```gdscript
 var config := PlayFabLobbyJoinConfig.new()
@@ -417,7 +408,7 @@ if not join_result.ok:
 
 Lobby and member property update dictionaries use [String] or [StringName] values; on `PlayFabLobby.set_properties_async()` / `set_search_properties_async()` / `set_member_properties_async()`, a `null` value deletes that key through the SDK's native delete representation while omitted keys stay unchanged. Initial create/join property dictionaries accept [String]/[StringName] values only (null is rejected).
 
-Lobby settings other than properties are changed through `PlayFabLobby.post_update_async(PlayFabLobbyUpdateConfig)`, which batches membership lock, access policy, member capacity, owner-only invites, ownership transfer, and both property buckets into a single service round trip. Fields on `PlayFabLobbyUpdateConfig` are presence-tracked, so assigning `false` or an enum value of `0` is still sent; `clear_<field>()` reverts a field to "unchanged". Unlike `create_lobby_async`, which clamps capacity, `post_update_async` rejects out-of-range or below-occupancy `max_member_count` with `invalid_update` rather than applying a different capacity than requested.
+Lobby settings other than properties are changed through `PlayFabLobby.post_update_async(PlayFabLobbyUpdateConfig)`, which batches membership lock, access policy, member capacity, owner-only invites, ownership transfer, and both property buckets into a single service round trip. Fields on `PlayFabLobbyUpdateConfig` are presence-tracked, so assigning `false` or an enum value of `0` is still sent; `clear_<field>()` reverts a field to "unchanged". Unlike `create_lobby_async`, which passes capacity to the native API unchanged, `post_update_async` rejects out-of-range or below-occupancy `max_member_count` with `invalid_update` before the request starts.
 
 ```gdscript
 var mp_result = await PlayFab.multiplayer.initialize_async()
@@ -449,6 +440,14 @@ if lobby_result.ok:
 `PlayFabLobby.state_changed` reports each category of a native lobby update separately, so an update batch that changes ownership, member connectivity, and properties at once emits one change per category instead of collapsing to a single kind. `MEMBER_CONNECTION_CHANGED` is emitted in addition to `MEMBER_UPDATED`, and `SEARCH_PROPERTIES_UPDATED` / `CONFIGURATION_UPDATED` cover changes that were previously dropped. `PlayFabLobbyMember.connection_status` distinguishes an offline member from one who actually left, and `PlayFabLobbyStateChange.reason` carries the SDK's `MEMBER_REMOVED_*` / `DISCONNECTING_*` reason. `DISCONNECTED` is an OK result only for a normal end of session (`DISCONNECTING_NO_LOCAL_MEMBERS`); every other disconnect reason — including `REASON_NONE`, which means no `DISCONNECTING` was seen first — surfaces a failed result so a dropped connection is not mistaken for a clean `leave_async()`. An update completion reports the kind matching what was posted: `PROPERTIES_UPDATED`, `SEARCH_PROPERTIES_UPDATED`, `CONFIGURATION_UPDATED`, or `UPDATE_COMPLETED` for a batched `post_update_async`.
 
 Use `tools\configure_playfab_test_title.ps1` with a PlayFab developer secret in `PLAYFAB_DEVELOPER_SECRET_KEY` to provision a sandbox title for live coverage. The script creates the custom-ID smoke account, Multiplayer worker accounts, a two-player matchmaking queue keyed by a `run_id` equality rule, leaderboard/statistic definitions, service fixture accounts, title/publisher/player data keys, a catalog draft item, and a title-data marker describing those resources.
+
+## Initialization telemetry
+
+Official builds can record a development-only event after each successful
+`PlayFab.initialize()`. The event does not contain the PlayFab title ID. Source
+builds with the default presets contain no telemetry code. Set
+`GODOT_ADDON_SUPPRESS_TELEMETRY` to any nonempty value to stop it. See
+[`initialization-telemetry.md`](../initialization-telemetry.md).
 
 ## Testing this addon
 

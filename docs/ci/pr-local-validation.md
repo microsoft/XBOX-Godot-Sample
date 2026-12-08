@@ -12,10 +12,10 @@ Release, and posts an honest result back on the PR.
 
 ## Contract
 
-One invocation validates **one exact commit, one actual SDK and the selected Godot versions**.
+One invocation validates **one exact commit, one branch GDK and the selected Godot versions**.
 By default every supported engine is selected; `-GodotVersion` selects a smaller scope.
 `PASS` means that selected work succeeded, not that the entire PR or support matrix is approved.
-Unselected engines and other SDKs are scope notes, not failures. `INCOMPLETE` means requested
+Unselected engines and other GDK families are scope notes, not failures. `INCOMPLETE` means requested
 work lacked evidence, not that the operator deliberately requested less.
 
 The wrapper runs the existing test orchestrator and retains its results and logs. It does not
@@ -45,7 +45,6 @@ pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\tools\validate_pr_local.
 | `-AllowLiveWrites` | Required to execute. Without it the script refuses, because every run writes to a live PlayFab title. |
 | `-DryRun` | Resolve the PR and print the plan, then exit 0. Also reports whether `XblPCSandbox.exe` was found and whether the shell is elevated, so you can tell up front if the machine can run it. |
 | `-GodotVersion <v>[,<v>]` | Select engines; pass multiple versions as one comma-separated value for `pwsh -File`. Each must appear in the candidate's `.github/godot-versions.json` `supported` list. Selection alone does not prevent `PASS` or exit 0. |
-| `-GdkVersion <v>` | Pin the GDK. The value must appear in the candidate's `.github/gdk-versions.json` `supported` list. Writes an `ms-gdk` `overrides` entry into the checkout's `vcpkg.json` before configuring. See [Choosing the GDK](#choosing-the-gdk). |
 | `-NoComment` | Produce the artifacts but do not post to the PR. |
 | `-WorkRoot <path>` | Override the run-directory root. Defaults to `%LOCALAPPDATA%\godot-gdk-pr-validation`. |
 
@@ -55,9 +54,8 @@ By default the script runs every version in the candidate's
 `.github/godot-versions.json` `supported` list, sequentially, at roughly 25-30
 minutes per engine. The report always names the selected scope.
 
-Each run builds exactly **one** GDK. There is no GDK matrix, and adding one is
-not a cheap change: a second SDK means a full reconfigure plus the entire Godot
-matrix again, so the wall-clock cost multiplies rather than adds.
+Each run builds the one GDK update pinned by the candidate branch. The branch
+manifest and the restored package must agree before the live tests start.
 
 For a GDK-only bump, the native GDK and PlayFab code does not branch on engine
 version, so one engine usually buys most of the signal:
@@ -71,42 +69,16 @@ A narrowed run can **pass with exit 0** when the selected work succeeds.
 The report names the selected engines and lists unselected versions under
 "Not covered by this run." It makes no full-matrix claim.
 
-### Choosing the GDK
+The branch record in `.github/gdk-versions.json` identifies the family, package
+version and edition. The wrapper reads `_GRDK_EDITION` from the restored
+`grdk.h` and the package version from vcpkg metadata. If either value differs
+from the branch record, the run stops before live tests. The package comparison
+ignores a trailing vcpkg port-version suffix, such as `#1`, but still requires
+the same upstream version. The report keeps the full restored package version.
+The wrapper does not edit the candidate checkout to select another GDK.
 
-Nothing in the local build path reads `.github/gdk-versions.json` — that file
-is consumed by CI, which injects an `ms-gdk` override into `vcpkg.json` before
-configuring. Locally, `cmake --preset default` resolves `ms-gdk` from whatever
-`vcpkg.json` and the `vcpkg-configuration.json` registry baseline happen to
-select. Without a pin the actual restored SDK defines the scope; the declared
-default is shown for information and does not affect the verdict.
-
-Use `-GdkVersion` when validating a particular SDK. It writes the same
-`ms-gdk` override CI uses into the checkout's `vcpkg.json` before configuring:
-
-  ```powershell
-  pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File .\tools\validate_pr_local.ps1 `
-      -PullRequest 202 -AllowLiveWrites -GdkVersion 2604.2.7849
-  ```
-
-  The value must be in the candidate's `supported` list. If vcpkg still
-  restores something else, the run **fails hard** rather than attributing the
-  results to an SDK that was never built — we asked for a specific SDK, so a
-  silent substitution invalidates everything downstream.
-
-Whether or not you pin, the run cross-checks the resolved `_GRDK_EDITION`
-against the edition the candidate's manifest maps to that version, **whenever
-the SDK that got restored is the one the manifest selected**. That catches a
-wrong edition number in the PR itself, which is a defect on the unpinned path
-too. Only the *substitution* check is pin-specific: an unpinned run resolving a
-different version is the ordinary registry-baseline case, reported as the
-actual SDK scope rather than a failure.
-
-Pinning edits the checkout, so the run no longer matches the PR byte for byte;
-the script warns when it does this, and the posted comment says `pinned by
-request` instead of `inherited from the candidate checkout`.
-
-Other supported SDKs are outside this invocation. The wrapper does not inspect
-changed files or decide how many SDKs a support-list edit should validate.
+Other GDK families use their own release branches and require a separate run
+against that branch.
 
 ### Prerequisites
 

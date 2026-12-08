@@ -604,9 +604,11 @@ try {
         status = 'incomplete'
         started_at = '2026-01-01T00:00:00Z'
         finished_at = '2026-01-01T02:00:00Z'
-        gdk_edition = '260402'
-        ms_gdk_version = '2604.2.7849'
-        gdk_declared_default = '2604.2.7849'
+        gdk_family = '2604'
+        gdk_edition = '260404'
+        ms_gdk_version = '2604.4.7897'
+        gdk_expected_edition = '260404'
+        gdk_expected_version = '2604.4.7897'
         engines_selected = @('4.7.1-stable', '4.6.1-stable')
         engines_skipped = @()
         engines_not_run = @()
@@ -625,8 +627,9 @@ try {
     Test-Case 'the comment states the head commit, SDK identity, and gaps' {
         $body = Format-ValidationComment -Manifest $manifestObject
         Assert-True ($body -like "*$('f' * 40)*") 'The head commit is missing from the report.'
-        Assert-True ($body -like '*260402*') 'The GDK edition is missing from the report.'
-        Assert-True ($body -like '*2604.2.7849*') 'The ms-gdk version is missing from the report.'
+        Assert-True ($body -like '*2604*') 'The GDK family is missing from the report.'
+        Assert-True ($body -like '*260404*') 'The GDK edition is missing from the report.'
+        Assert-True ($body -like '*2604.4.7897*') 'The ms-gdk version is missing from the report.'
         Assert-True ($body -like '*INCOMPLETE*') 'A non-green run must say so in the heading.'
         Assert-True ($body -like '*Coverage gaps*') 'Coverage gaps were not reported.'
         Assert-True ($body -like '*Not covered by this run*') 'The scope caveats are missing.'
@@ -705,75 +708,66 @@ try {
     }
 
     # --------------------------------------------------------------------------
-    Write-Host 'PrLocalValidation: GDK selection and identity'
+    Write-Host 'PrLocalValidation: branch GDK record and identity'
     # --------------------------------------------------------------------------
 
-    $supportedGdk = @(
-        [pscustomobject]@{ version = '2604.2.7849'; edition = '260402'; release = 'April 2026' },
-        [pscustomobject]@{ version = '2604.1.7839'; edition = '260401'; release = 'April 2026' },
-        [pscustomobject]@{ version = '2510.2.6247'; edition = '251002'; release = 'October 2025' }
-    )
-
-    Test-Case 'no request falls back to the candidate default and is not marked pinned' {
-        $g = Select-GdkVersion -Supported $supportedGdk -Default '2604.1.7839'
-        Assert-Equal '2604.1.7839' $g.Version 'Should build the candidate default.'
-        Assert-Equal '260401' $g.Edition 'The declared edition should come from the manifest entry.'
-        Assert-True (-not $g.Pinned) 'An unrequested GDK must not be reported as pinned.'
-
+    $branchGdk = [pscustomobject]@{
+        family = '2604'
+        version = '2604.4.7897'
+        edition = '260404'
+        release = 'April 2026 Update 4'
     }
 
-    Test-Case 'a requested version is pinned and ignores case' {
-        $g = Select-GdkVersion -Supported $supportedGdk -Default '2604.1.7839' -Requested '2604.2.7849'
-        Assert-Equal '2604.2.7849' $g.Version 'Should build the requested version.'
-        Assert-Equal '260402' $g.Edition 'Should carry the requested entry edition.'
-        Assert-True $g.Pinned 'An explicit request must be reported as pinned.'
-
+    Test-Case 'a branch manifest records one matching family, update and edition' {
+        $g = Assert-GdkManifestRecord -Manifest $branchGdk
+        Assert-Equal '2604' $g.Family 'The branch family should be retained.'
+        Assert-Equal '2604.4.7897' $g.Version 'The branch package version should be retained.'
+        Assert-Equal '260404' $g.Edition 'The edition should match the family and update.'
     }
 
-    Test-Case 'an unsupported GDK is rejected and the error names the real choices' {
-        Assert-Throws -MatchPattern 'not in this pull request' -Body {
-            Select-GdkVersion -Supported $supportedGdk -Default '2604.1.7839' -Requested '2604.3.7874'
+    Test-Case 'a branch manifest rejects an edition or version from another family' {
+        $badEdition = $branchGdk.PSObject.Copy()
+        $badEdition.edition = '251002'
+        Assert-Throws -MatchPattern 'does not match version' -Body {
+            Assert-GdkManifestRecord -Manifest $badEdition
         }
-        Assert-Throws -MatchPattern '2604\.2\.7849' -Body {
-            Select-GdkVersion -Supported $supportedGdk -Default '2604.1.7839' -Requested '2604.3.7874'
+        $badVersion = $branchGdk.PSObject.Copy()
+        $badVersion.version = '2510.2.6247'
+        Assert-Throws -MatchPattern 'invalid family or version' -Body {
+            Assert-GdkManifestRecord -Manifest $badVersion
         }
     }
 
-    Test-Case 'a missing default or empty support list is an error, not an arbitrary SDK' {
-        Assert-Throws -MatchPattern 'no default GDK version' -Body {
-            Select-GdkVersion -Supported $supportedGdk -Default ''
+    Test-Case 'SDK identity must match the branch package and edition' {
+        $expected = Assert-GdkManifestRecord -Manifest $branchGdk
+        $identity = Assert-GdkSdkIdentity -Edition '260404' -Package '2604.4.7897' -Expected $expected
+        Assert-Equal '260404' $identity.Edition 'The resolved edition should be returned.'
+        Assert-Equal '2604.4.7897' $identity.Package 'The resolved package should be returned.'
+        Assert-Throws -MatchPattern 'does not match this branch' -Body {
+            Assert-GdkSdkIdentity -Edition '260402' -Package '2604.4.7897' -Expected $expected
         }
-        Assert-Throws -MatchPattern 'no supported GDK versions' -Body {
-            Select-GdkVersion -Supported @() -Default '2604.1.7839'
+        Assert-Throws -MatchPattern 'does not match this branch' -Body {
+            Assert-GdkSdkIdentity -Edition '260404' -Package '2604.2.7849' -Expected $expected
         }
     }
 
-    Test-Case 'a default missing from the support list still builds but carries no declared edition' {
-        $g = Select-GdkVersion -Supported $supportedGdk -Default '2604.9.9999'
-        Assert-Equal '2604.9.9999' $g.Version 'The declared default should still be the expectation.'
-        Assert-True ($null -eq $g.Edition) 'An unlisted default has no manifest edition to assert against.'
+    $releaseGdk = Assert-GdkManifestRecord -Manifest ([pscustomobject]@{
+        family = '2510'
+        version = '2510.2.6247'
+        edition = '251002'
+        release = 'October 2025 Update 2'
+    })
+
+    Test-Case 'SDK identity accepts a port-version suffix and retains the full package version' {
+        $identity = Assert-GdkSdkIdentity -Edition '251002' -Package '2510.2.6247#1' -Expected $releaseGdk
+        Assert-Equal '251002' $identity.Edition 'The resolved edition should be returned.'
+        Assert-Equal '2510.2.6247#1' $identity.Package 'The port-version suffix must remain in the report.'
     }
 
-    Test-Case 'the vcpkg override matches the shape CI injects' {
-        $o = New-MsGdkOverride -Version '2604.2.7849'
-        Assert-Equal 'ms-gdk' $o.name 'The override must target the ms-gdk port.'
-        Assert-Equal '2604.2.7849' $o.version 'The override must carry the requested version.'
-        $json = $o | ConvertTo-Json -Compress
-        Assert-True ($json -like '*"name":"ms-gdk"*') "Unexpected override JSON: $json"
-        Assert-Throws -MatchPattern 'non-version string' -Body { New-MsGdkOverride -Version 'latest' }
-    }
-
-    Test-Case 'the comment distinguishes a pinned GDK from an inherited one' {
-        $inherited = Format-ValidationComment -Manifest $manifestObject
-        Assert-True ($inherited -like '*inherited from the candidate checkout*') 'An unpinned run should say the SDK was inherited.'
-        Assert-True (-not ($inherited -like '*-GdkVersion*')) 'An unpinned run must not suggest it pinned anything.'
-
-        $pinned = $manifestObject.PSObject.Copy()
-        $pinned | Add-Member -NotePropertyName 'gdk_pinned' -NotePropertyValue $true
-        $pinned | Add-Member -NotePropertyName 'gdk_requested' -NotePropertyValue '2604.2.7849'
-        $body = Format-ValidationComment -Manifest $pinned
-        Assert-True ($body -like '*pinned by request*') 'A pinned run should say so.'
-        Assert-True ($body -like '*-GdkVersion 2604.2.7849*') 'The reproduce command should carry the pinned SDK.'
+    Test-Case 'SDK identity rejects another upstream version with a port-version suffix' {
+        Assert-Throws -MatchPattern "package '2510\.2\.6248#1' does not match" -Body {
+            Assert-GdkSdkIdentity -Edition '251002' -Package '2510.2.6248#1' -Expected $releaseGdk
+        }
     }
 
     Test-Case 'run directory names are commit-scoped and reject non-SHA input' {
@@ -910,19 +904,12 @@ try {
         }
     }
 
-    # The edition check used to live inside `if ($gdk.Pinned)`, so an unpinned
-    # run that restored exactly the declared default still skipped it: a PR that
-    # mapped that version to the wrong edition produced no identity gap and
-    # passed. Gate it on "the restored package is the selected one" instead.
-    Test-Case 'the declared edition is validated on the unpinned path too' {
+    Test-Case 'the branch GDK identity is checked before live tests' {
         $repoRoot = Split-Path -Parent (Split-Path -Parent $ciRoot)
         $wrapper = Get-Content -LiteralPath (Join-Path $repoRoot 'tools/validate_pr_local.ps1') -Raw
 
-        Assert-True ($wrapper.Contains('if ($gdk.Edition -and $sdk.Package -ieq $gdk.Version -and $sdk.Edition -ine $gdk.Edition)')) 'The edition check must trigger whenever the restored package is the selected one.'
-        # Package substitution stays pin-specific: an unpinned run resolving a
-        # different version is the ordinary baseline case, reported as a gap.
-        Assert-True ($wrapper.Contains('if ($gdk.Pinned -and $sdk.Package -ine $gdk.Version)')) 'The package-substitution check must stay pin-specific.'
-        Assert-True (-not ($wrapper -match 'if \(\$gdk\.Pinned\) \{[\s\S]{0,600}?\$sdk\.Edition -ine')) 'The edition check must not be nested inside the pinned-only branch.'
+        Assert-True ($wrapper.Contains('Get-SdkIdentity -CheckoutRoot $checkoutDir -Expected $gdkManifest')) 'The build identity must be checked against the branch manifest.'
+        Assert-True (-not ($wrapper.Contains('GdkVersion'))) 'The wrapper must not accept an alternate GDK version.'
     }
 
 
@@ -1365,18 +1352,9 @@ try {
         $startedAt = [datetime]::UtcNow
         $originalSandbox = 'lykhvw.0'
         $pr = [pscustomobject]@{ url = 'https://github.com/microsoft/XBOX-Godot-Sample/pull/203' }
-        $gdk = [pscustomobject]@{ Version = '2604.2.7849'; Edition = '260402'; Pinned = $true }
-        $GdkVersion = '2604.2.7849'
         $versions = @('4.6.1-stable')
-        $gdkManifest = [pscustomobject]@{ Default = '2604.2.7849' }
+        $gdkManifest = [pscustomobject]@{ Family = '2604'; Version = '2604.4.7897'; Edition = '260404'; Release = 'April 2026 Update 4' }
         $matrix = [pscustomobject]@{ Narrowed = $true; Selected = $versions; Skipped = @('4.7.1-stable') }
-        if ($FailureMode -eq 'inherited') {
-            $gdk.Pinned = $false
-            $gdk.Version = '2604.9.9999'
-            $gdk.Edition = $null
-            $gdkManifest.Default = $gdk.Version
-            $GdkVersion = $null
-        }
         $NoComment = $WithoutComment
         $script:Repository = 'microsoft/XBOX-Godot-Sample'
         $script:PlayFabTitleId = '10D176'
@@ -1389,8 +1367,9 @@ try {
         function Write-Phase { param($Message) }
         function Write-Note { param($Message) }
         function Get-SdkIdentity {
+            param($CheckoutRoot, $Expected)
             if ($FailureMode -eq 'sdk') { throw 'LOCAL-ONLY-DETAIL SDK identity is missing' }
-            return [pscustomobject]@{ Edition = '260402'; Package = '2604.2.7849' }
+            return [pscustomobject]@{ Edition = $Expected.Edition; Package = $Expected.Version }
         }
         function pwsh {
             param([switch]$NoLogo, [switch]$NoProfile, $File, $Mode, $Version, $ManifestPath, $DestinationRoot, $ArchiveCacheDir, [switch]$Force)
@@ -1465,7 +1444,7 @@ try {
             Assert-True ($result.Report -match "Local PR validation - $($expected.ToUpperInvariant())") 'The heading must not pass.'
             Assert-True ($result.Report -match 'unavailable') 'Unknown SDK identity must be explicit.'
             Assert-True ($result.Report -match 'not changed') 'The report must not claim a sandbox switch/restore.'
-            Assert-True ($result.Report -like '*-GodotVersion 4.6.1-stable -GdkVersion 2604.2.7849*') 'Reproduction must use requested inputs even before the build resolves an SDK.'
+            Assert-True ($result.Report -like '*-GodotVersion 4.6.1-stable*') 'Reproduction must use requested engine inputs even before the build resolves an SDK.'
             Assert-True (-not ($result.Report -match 'Ran ``tools/run_all_tests|on every Godot|so it ran on the first')) 'The report must not claim tests ran.'
             Assert-True (-not ($result.Report -match 'LOCAL-ONLY-DETAIL|C:\\private')) 'Local exception details must not be published.'
             Assert-True ($result.Calls[-1] -match '^gh pr comment ') 'A failed build must still publish its report.'
@@ -1479,17 +1458,15 @@ try {
         Assert-Equal 'fail' $result.Manifest.status 'The saved failure remains a failure.'
     }
 
-    foreach ($mode in @('success', 'inherited')) {
-        Test-Case "selected scope passes with $mode SDK selection" {
-            $result = Invoke-DebugFailureFixture -FailureMode $mode
+    Test-Case 'selected scope passes with the branch GDK' {
+            $result = Invoke-DebugFailureFixture -FailureMode 'success'
             Assert-Equal 'pass' $result.Manifest.status "One requested engine should pass independently. $($result.Log)"
             Assert-Equal 1 @($result.Manifest.engines).Count 'Only the selected engine should run.'
             Assert-Equal '4.6.1-stable' $result.Manifest.engines[0].version 'The selected identity must be recorded.'
-            Assert-Equal '2604.2.7849' $result.Manifest.ms_gdk_version 'The actual SDK, not the declared default, defines the scope.'
+            Assert-Equal '2604.4.7897' $result.Manifest.ms_gdk_version 'The actual SDK must match the branch manifest.'
             Assert-Equal 'pass' $result.Manifest.release_build_status 'Release must complete.'
             Assert-True ($result.Report -like '*Unselected Godot versions: 4.7.1-stable*') 'Other engines remain visible as scope notes.'
             Assert-True (-not ($result.Report -match 'Coverage gaps|full-matrix evidence')) 'Selection alone must not introduce a coverage gap.'
-        }
     }
 
     foreach ($mode in @('sdk', 'acquire', 'release', 'restore', 'wrong-engine', 'missing-engine')) {

@@ -8,6 +8,64 @@ While the version is below `1.0.0`, breaking changes may land in a minor release
 
 ## [Unreleased]
 
+### Added
+
+- Initialization telemetry for `godot_gdk` and `godot_playfab`: a
+  development-only `SdkComponentInitialized` 1.0.0 event after a successful
+  `initialize()`. It is OFF in source builds (`GODOT_ADDON_TELEMETRY`, default
+  OFF). The new `official` / `official-release` presets turn it ON as a local
+  preview only. Upload needs `GODOT_ADDON_TELEMETRY_UPLOAD=ON`, which no preset
+  sets. Set `GODOT_ADDON_SUPPRESS_TELEMETRY` to stop it. See
+  [docs/initialization-telemetry.md](docs/initialization-telemetry.md).
+- Opt-in MSVC build hardening, isolated optimized Debug analysis, and
+  caller-pinned godot-cpp package consumption with exact configuration mapping.
+- Generic helpers for SourceLink maps, package checksums, Spectre libraries,
+  and GDK NuGet component metadata.
+- `tools\package_addons.ps1 -PackageOnly -PrebuiltRoot <root>` packages
+  binaries from another build (for example, signed binaries) without a
+  rebuild. When `GODOT_ADDON_TELEMETRY` is ON in both configurations, the
+  runtime ZIPs also include the telemetry client and its runtime forwarders.
+- `tools\test_addon_packages.ps1` imports, loads, exports, and runs the real
+  packages with a stock Godot editor and export templates.
+- The PlayFab addon now deploys its own `XCurl.dll`, so it loads without the
+  GDK addon.
+
+### Fixed
+
+- Use an SDL-safe bounded SCID copy for leaderboard queries. Truncation,
+  zero-padding, and termination are unchanged.
+
+### Removed
+
+- `godot_gdk` no longer deploys `Microsoft.Xbox.Services.C.Thunks.dll` or
+  `Microsoft.Xbox.Services.C.Thunks.Debug.dll`. XSAPI is linked statically, so
+  neither DLL is used. `tools\package_addons.ps1` excludes them.
+- `tools\package_addons.ps1` no longer packages `godot_gameinput`. Build it
+  from source if you need it.
+
+### Changed — BREAKING
+
+- `tools\package_addons.ps1` writes three ZIPs instead of one combined
+  `godot-gdk-addons-debug-release.zip`:
+  `godot-gdk-<version>-windows-x86_64.zip`,
+  `godot-playfab-<version>-windows-x86_64.zip`, and
+  `godot-gdk-editortools-<version>.zip`. Each runtime ZIP contains Debug and
+  Release binaries and only an explicit list of support DLLs. The packager
+  stops on missing or mismatched DLLs and on caches with PlayFab test hooks.
+
+## [2604.5.0]
+
+### Changed — BREAKING
+
+- Builds now use the April 2026 Update 5 GDK (`ms-gdk` `2604.5.7903`).
+- `main` now supports only the April 2026 GDK family. Use `release/2510` for
+  the October 2025 GDK.
+- Removed the multi-GDK CMake options, edition gates, and older activation
+  fallback. The `unsupported_on_gdk_edition` error code is no longer part of
+  the PlayFab API on this branch.
+- New addon versions use `<GDK YYMM>.<GDK update>.<project patch>`. Existing
+  `v0.x` tags stay unchanged.
+
 ## [0.3.0]
 
 ### Why
