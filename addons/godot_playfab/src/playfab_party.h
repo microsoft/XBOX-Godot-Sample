@@ -998,6 +998,8 @@ private:
     uintptr_t m_test_handles[5] = {};
     std::deque<uintptr_t> m_test_network_handles;
     Party::PartyNetwork *m_test_network_handle = nullptr;
+    uint32_t m_test_max_user_count = 0;
+    int64_t _test_create_network_max_user_count(const Ref<PlayFabPartyConfig> &p_config);
     Signal _test_begin_establishment(bool p_host, bool p_chat, const Dictionary &p_dispatch_errors, bool p_append);
     void _test_party_batch(const Array &p_changes);
     Dictionary _test_party_snapshot() const;

@@ -199,9 +199,9 @@ func _primary_score(row: Dictionary) -> int:
     return scores[0].to_int() if not scores.is_empty() else 0
 ```
 
-`page_size` is clamped to `1..100` by the addon. Asking for `1000`
-quietly returns at most 100. `start_position` is **1-based** and
-clamps to at least 1; pass `1` for the first row.
+`page_size` and `start_position` go to PlayFab unchanged. The service
+accepts a `page_size` from `1` to `100` and returns an error for other
+values. `start_position` is **1-based**; pass `1` for the first row.
 
 ## Step 3 — Page through the rest
 
@@ -283,10 +283,11 @@ func _print_around_user() -> void:
                 marker])
 ```
 
-The `max_surrounding_entries` argument is the count **above and
-below** the player, so the page size you see is roughly `2N + 1`
-when there are enough rows on either side. Pass `3` for a 7-row
-ribbon, `10` for a 21-row panel, etc.
+The `max_surrounding_entries` argument is the **total** number of
+neighboring rows. The service normally splits them above and below
+the player, so the page you see is roughly `N + 1` rows when there
+are enough rows on either side. Pass `6` for a 7-row ribbon, `20`
+for a 21-row panel, etc.
 
 ## Step 5 — Pull the PlayFab-friend leaderboard
 
