@@ -39,6 +39,7 @@ private:
             BitField<FriendSources> p_friend_sources,
             const String &p_xbox_token = String(),
             int64_t p_version = -1) const;
+    Ref<PlayFabResult> _test_around_leaderboard_request(int64_t p_max_surrounding_entries) const;
     int64_t _test_friend_token_context_sources(
             BitField<FriendSources> p_friend_sources) const;
 #endif

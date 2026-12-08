@@ -151,7 +151,7 @@ Lobby updates are object-scoped. When a lobby state change arrives, the addon up
 
 `post_update_async(update)` is the general lobby-update entry point; `set_properties_async`, `set_search_properties_async`, and `set_membership_lock_async` are thin single-field shims over it. Batching matters: a title that needs to lock membership, shrink capacity, and flip a search property at match start posts one `PlayFabLobbyUpdateConfig` so the lobby is never observable in a half-updated state.
 
-Update validation is deliberately stricter than create validation. `create_lobby_async` clamps `max_players` into `[2, 128]`; `post_update_async` refuses out-of-range or below-occupancy capacity with `invalid_update` instead, because silently rewriting a shrink that would evict members is worse than failing. No client-side owner check is applied: the native SDK permits a non-owner to claim `new_owner_entity_key` under manual or disabled owner migration, so ownership is enforced by the service.
+Update validation is deliberately stricter than create validation. `create_lobby_async` passes `max_players` to the native API unchanged (it rejects only values outside the `uint32` range with `invalid_max_players`); `post_update_async` refuses out-of-range or below-occupancy capacity with `invalid_update` before the request starts, because a shrink that would evict members must never be sent. No client-side owner check is applied: the native SDK permits a non-owner to claim `new_owner_entity_key` under manual or disabled owner migration, so ownership is enforced by the service.
 
 ### Lobby configs
 

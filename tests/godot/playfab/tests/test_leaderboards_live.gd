@@ -168,6 +168,28 @@ func test_friend_leaderboard_name_validation_precedes_xbox_lookup_live() -> void
 			"blank leaderboard name with friend source mask %d" % friend_sources)
 
 
+func test_leaderboard_query_rejects_values_outside_uint32_live() -> void:
+	var session = await _begin_live_session()
+	var playfab_user = session.get("playfab_user")
+	if playfab_user == null:
+		return
+
+	var leaderboards = session["playfab"].get_leaderboards()
+	for bad_value in [-1, 4294967296]:
+		await _assert_required_live_error(
+			leaderboards.get_leaderboard_async(playfab_user, _LEADERBOARD_NAME, bad_value, 10),
+			"invalid_start_position",
+			"start_position=%d" % bad_value)
+		await _assert_required_live_error(
+			leaderboards.get_leaderboard_async(playfab_user, _LEADERBOARD_NAME, 1, bad_value),
+			"invalid_page_size",
+			"page_size=%d" % bad_value)
+		await _assert_required_live_error(
+			leaderboards.get_leaderboard_around_user_async(playfab_user, _LEADERBOARD_NAME, bad_value),
+			"invalid_max_surrounding_entries",
+			"max_surrounding_entries=%d" % bad_value)
+
+
 func test_get_friend_leaderboard_with_sources_external_fixture_live() -> void:
 	if not requires_live():
 		return
