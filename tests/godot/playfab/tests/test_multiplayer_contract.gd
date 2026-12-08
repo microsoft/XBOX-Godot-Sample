@@ -213,6 +213,34 @@ func test_multiplayer_config_and_wrapper_contract() -> void:
 		search_config.max_results = 5
 		assert_eq(search_config.filter, "string_key1 eq 'contract'", "PlayFabLobbySearchConfig.filter setter")
 		assert_eq(search_config.max_results, 5, "PlayFabLobbySearchConfig.max_results setter")
+		assert_null(search_config.friends_filter, "PlayFabLobbySearchConfig.friends_filter defaults to null (no friends restriction)")
+
+	var friends_filter = instantiate_class("PlayFabLobbySearchFriendsFilter")
+	assert_object_is(friends_filter, "PlayFabLobbySearchFriendsFilter", "PlayFabLobbySearchFriendsFilter can be instantiated")
+	if friends_filter != null and search_config != null:
+		assert_false(friends_filter.include_steam_friends, "PlayFabLobbySearchFriendsFilter.include_steam_friends defaults to false")
+		assert_false(friends_filter.include_facebook_friends, "PlayFabLobbySearchFriendsFilter.include_facebook_friends defaults to false")
+		assert_eq(friends_filter.xbox_friends_token, "", "PlayFabLobbySearchFriendsFilter.xbox_friends_token defaults to empty")
+		friends_filter.include_steam_friends = true
+		friends_filter.include_facebook_friends = true
+		friends_filter.xbox_friends_token = "contract-secret-token"
+		assert_true(friends_filter.include_steam_friends, "PlayFabLobbySearchFriendsFilter.include_steam_friends setter")
+		assert_true(friends_filter.include_facebook_friends, "PlayFabLobbySearchFriendsFilter.include_facebook_friends setter")
+		assert_eq(friends_filter.xbox_friends_token, "contract-secret-token", "PlayFabLobbySearchFriendsFilter.xbox_friends_token setter")
+		assert_false(str(friends_filter).contains("contract-secret-token"), "PlayFabLobbySearchFriendsFilter.to_string() does not expose the Xbox token")
+		var token_property_usage := -1
+		for property in friends_filter.get_property_list():
+			if property.get("name", "") == "xbox_friends_token":
+				token_property_usage = int(property.get("usage", -1))
+		assert_eq(token_property_usage & PROPERTY_USAGE_STORAGE, 0, "PlayFabLobbySearchFriendsFilter.xbox_friends_token is not serialized")
+		search_config.friends_filter = friends_filter
+		assert_eq(search_config.friends_filter, friends_filter, "PlayFabLobbySearchConfig.friends_filter setter")
+		search_config.friends_filter = null
+		assert_null(search_config.friends_filter, "PlayFabLobbySearchConfig.friends_filter can be cleared")
+
+	var lobby_summary = instantiate_class("PlayFabLobbySummary")
+	if lobby_summary != null:
+		assert_eq(lobby_summary.friends, [], "PlayFabLobbySummary.friends defaults to empty")
 
 	var matchmaking_member = instantiate_class("PlayFabMatchmakingMember")
 	assert_object_is(matchmaking_member, "PlayFabMatchmakingMember", "PlayFabMatchmakingMember can be instantiated")
@@ -679,6 +707,8 @@ func test_multiplayer_not_initialized_failures() -> void:
 		await _assert_signal_error(detached_lobby.set_properties_async({"map": "arena"}), "invalid_lobby", "Detached PlayFabLobby.set_properties_async() reports invalid_lobby")
 		await _assert_signal_error(detached_lobby.set_member_properties_async({"ready": "true"}), "invalid_lobby", "Detached PlayFabLobby.set_member_properties_async() reports invalid_lobby")
 		await _assert_signal_error(detached_lobby.leave_async(), "invalid_lobby", "Detached PlayFabLobby.leave_async() reports invalid_lobby")
+		assert_has_method_named(detached_lobby, "force_remove_member_async")
+		await _assert_signal_error(detached_lobby.force_remove_member_async({"id": "remote", "type": "title_player_account"}, true), "invalid_lobby", "Detached PlayFabLobby.force_remove_member_async() reports invalid_lobby")
 		for update_method_name in ["post_update_async", "set_search_properties_async", "set_membership_lock_async"]:
 			assert_has_method_named(detached_lobby, update_method_name)
 		await _assert_signal_error(detached_lobby.post_update_async(instantiate_class("PlayFabLobbyUpdateConfig")), "invalid_lobby", "Detached PlayFabLobby.post_update_async() reports invalid_lobby")
@@ -696,6 +726,113 @@ func test_multiplayer_not_initialized_failures() -> void:
 		assert_has_method_named(detached_ticket, "cancel_async")
 		await _assert_signal_error(detached_ticket.refresh_async(), "invalid_match_ticket", "Detached PlayFabMatchTicket.refresh_async() reports invalid_match_ticket")
 		await _assert_signal_error(detached_ticket.cancel_async(), "invalid_match_ticket", "Detached PlayFabMatchTicket.cancel_async() reports invalid_match_ticket")
+
+
+func test_force_remove_validates_targets_and_preserves_flags() -> void:
+	var service = instantiate_class("PlayFabMultiplayer")
+	if service == null or not service.has_method("_test_begin_force_remove_fixture"):
+		pending("Force-remove completion coverage requires GODOT_PLAYFAB_TEST_HOOKS")
+		return
+	var lobby = service._test_begin_force_remove_fixture({"id": "local-user", "type": "title_player_account"})
+	assert_not_null(lobby, "Force-remove fixture creates a tracked lobby")
+	if lobby == null:
+		return
+
+	await _assert_signal_error(
+		lobby.force_remove_member_async({}, true),
+		"invalid_target",
+		"Force remove rejects an empty entity key")
+	await _assert_signal_error(
+		lobby.force_remove_member_async({"id": "local-user", "type": "title_player_account"}, true),
+		"invalid_target",
+		"Force remove rejects the local member")
+	assert_eq(service._test_force_remove_snapshot().starts, 0, "Invalid targets do not start native operations")
+
+	for prevent_rejoin in [false, true]:
+		var completion = lobby.force_remove_member_async(
+			{"id": "remote-member", "type": "title_player_account"},
+			prevent_rejoin)
+		var completion_results: Array = []
+		completion.connect(func(result):
+			completion_results.append(result)
+		)
+		var before_completion: Dictionary = service._test_force_remove_snapshot()
+		assert_eq(before_completion.starts, 1 if not prevent_rejoin else 2)
+		assert_eq(before_completion.prevent_rejoin, prevent_rejoin)
+		assert_eq(before_completion.pending, 1, "A force-remove request owns one pending operation")
+		service._test_force_remove_member_completed(lobby, 0)
+		assert_eq(completion_results.size(), 1, "Force remove completes once")
+		assert_playfab_result_ok(completion_results[0], "Force-remove completion")
+		assert_eq(service._test_force_remove_snapshot().pending, 0, "Force-remove completion releases its pending operation")
+
+	service._test_set_force_remove_start_hresult(0x80070005)
+	var failed_start = lobby.force_remove_member_async(
+		{"id": "remote-member", "type": "title_player_account"},
+		false)
+	var failed_start_state := track_signal(failed_start)
+	var failed_start_result = await await_completion_state(failed_start_state)
+	assert_playfab_result_error(failed_start_result, "lobby_force_remove_start_failed", "Native force-remove start failure")
+	assert_eq(service._test_force_remove_snapshot().pending, 0, "A failed native start releases its pending operation")
+	await await_completion(service.shutdown_async())
+
+
+func test_force_remove_notifications_failures_and_shutdown() -> void:
+	var service = instantiate_class("PlayFabMultiplayer")
+	if service == null or not service.has_method("_test_begin_force_remove_fixture"):
+		pending("Force-remove completion coverage requires GODOT_PLAYFAB_TEST_HOOKS")
+		return
+	var lobby = service._test_begin_force_remove_fixture({"id": "local-user", "type": "title_player_account"})
+	assert_not_null(lobby, "Force-remove fixture creates a tracked lobby")
+	if lobby == null:
+		return
+
+	var event_order: Array[String] = []
+	var completion_results: Array = []
+	lobby.state_changed.connect(func(change):
+		if change.kind == get_class_constant("PlayFabLobby", "MEMBER_REMOVED"):
+			event_order.append("member_removed")
+	)
+	var completion = lobby.force_remove_member_async(
+		{"id": "remote-member", "type": "title_player_account"},
+		true)
+	completion.connect(func(result):
+		event_order.append("completed")
+		completion_results.append(result)
+	)
+	service._test_force_remove_member_removed(
+		lobby,
+		{"id": "remote-member", "type": "title_player_account"})
+	service._test_force_remove_member_completed(lobby, 0)
+	assert_playfab_result_ok(completion_results[0] if not completion_results.is_empty() else null, "Successful force-remove completion")
+	assert_eq(event_order, ["member_removed", "completed"], "Member removal is reported before operation completion")
+	assert_eq(completion_results.size(), 1, "Successful force remove completes once")
+
+	var failed_results: Array = []
+	var failed_completion = lobby.force_remove_member_async(
+		{"id": "remote-member", "type": "title_player_account"},
+		false)
+	failed_completion.connect(func(result):
+		failed_results.append(result)
+	)
+	service._test_force_remove_member_completed(lobby, 0x80070005)
+	var failed_result = failed_results[0] if not failed_results.is_empty() else null
+	assert_playfab_result_error(failed_result, "lobby_force_remove_failed", "Failed force-remove completion")
+	assert_eq(service._test_force_remove_snapshot().pending, 0, "Failed completion releases its pending operation")
+
+	var shutdown_completions: Array = []
+	var pending_removal = lobby.force_remove_member_async(
+		{"id": "remote-member", "type": "title_player_account"},
+		false)
+	pending_removal.connect(func(result):
+		shutdown_completions.append(result)
+	)
+	assert_eq(service._test_force_remove_snapshot().pending, 1)
+	assert_playfab_result_ok(await await_completion(service.shutdown_async()), "Shutdown during force remove")
+	var canceled_result = shutdown_completions[0] if not shutdown_completions.is_empty() else null
+	assert_not_null(canceled_result, "Shutdown resolves the pending force-remove operation")
+	assert_false(canceled_result.ok, "Shutdown cancels a pending force-remove operation")
+	assert_eq(service._test_force_remove_snapshot().pending, 0, "Shutdown releases the pending force-remove operation")
+	assert_eq(shutdown_completions.size(), 1, "Shutdown completes the force-remove signal once")
 
 
 func test_multiplayer_shutdown_async_explicit_await_uninitialized() -> void:

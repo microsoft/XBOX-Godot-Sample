@@ -834,6 +834,10 @@ func test_matched_completion_settles_pending_factories() -> void:
 		assert_eq(fixture.ticket.status, STATUS_MATCHED)
 		assert_eq(fixture.ticket.match_id, match_id)
 		assert_eq(fixture.ticket.arranged_lobby_connection_string, arrangement)
+		assert_not_null(fixture.ticket.match_details, "%s matched ticket exposes match details" % operation)
+		if fixture.ticket.match_details != null:
+			assert_eq(fixture.ticket.match_details.match_id, match_id)
+			assert_eq(fixture.ticket.match_details.arranged_lobby_connection_string, arrangement)
 		_assert_terminal_delivery(fixture, EVENT_COMPLETED)
 
 	var empty_id := _begin("create", _snapshot(STATUS_CREATING, ""))
@@ -931,3 +935,130 @@ func test_nonterminal_readiness_unchanged() -> void:
 		assert_true(current.native_handle_live)
 		assert_false(current.completion_received)
 		assert_eq(int(current.ticket_destroys), 0)
+
+
+func _matched_details() -> Dictionary:
+	return {
+		"members": [
+			{
+				"entity_key": {"id": "local-entity", "type": "title_player_account"},
+				"team_id": "red",
+				"attributes_json": "{\"skill\":12,\"role\":\"tank\"}",
+			},
+			{
+				"entity_key": {"id": "remote-entity", "type": "title_player_account"},
+				"team_id": "blue",
+				"attributes_json": "not json",
+			},
+			{
+				"entity_key": {"id": "no-team-entity", "type": "title_player_account"},
+			},
+		],
+		"region_preferences": PackedStringArray(["WestUs", "EastUs"]),
+	}
+
+
+func _completed_with_details(
+		ticket: Object,
+		match_id: String,
+		arrangement: String,
+		details: Dictionary) -> Dictionary:
+	var change := _completed(ticket, STATUS_MATCHED, S_OK, "offline-ticket", match_id, arrangement)
+	change.snapshot["match_details"] = details
+	return change
+
+
+func test_match_details_roster_regions_and_no_server() -> void:
+	if not _hooks_available:
+		return
+	var fixture := _begin("join", _snapshot(STATUS_JOINING, "offline-ticket"))
+	assert_null(fixture.ticket.match_details, "Match details are null before the ticket matches")
+	_batch(fixture, [_completed_with_details(fixture.ticket, "match-roster", "arrangement-roster", _matched_details())])
+
+	assert_eq(fixture.factory_results.size(), 1)
+	if fixture.factory_results.size() == 1:
+		assert_true(fixture.factory_results[0].ok)
+	_assert_terminal_delivery(fixture, EVENT_COMPLETED)
+
+	var details = fixture.ticket.match_details
+	assert_not_null(details, "Match details are readable after native destruction")
+	if details == null:
+		return
+	assert_true(details is PlayFabMatchDetails)
+	assert_eq(details.match_id, "match-roster")
+	assert_eq(details.arranged_lobby_connection_string, "arrangement-roster")
+	assert_eq(fixture.ticket.arranged_lobby_connection_string, "arrangement-roster")
+	assert_eq(details.region_preferences, PackedStringArray(["WestUs", "EastUs"]))
+	assert_false(details.has_server_details())
+	assert_eq(details.server_details, {})
+
+	var members: Array = details.members
+	assert_eq(members.size(), 3, "Roster includes members from every ticket in the match")
+	if members.size() != 3:
+		return
+	assert_eq(members[0].entity_key, {"id": "local-entity", "type": "title_player_account"})
+	assert_eq(members[0].team_id, "red")
+	assert_eq(members[0].attributes, {"skill": 12.0, "role": "tank"})
+	assert_eq(members[0].attributes_json, "{\"skill\":12,\"role\":\"tank\"}")
+	assert_eq(members[1].entity_key.id, "remote-entity")
+	assert_eq(members[1].team_id, "blue")
+	assert_eq(members[1].attributes, {}, "Attributes that are not a JSON object parse to an empty dictionary")
+	assert_eq(members[1].attributes_json, "not json")
+	assert_eq(members[2].team_id, "", "Team id is empty when the queue has no teams")
+	assert_eq(members[2].attributes, {})
+	assert_eq(members[2].attributes_json, "")
+
+	members[0]["team_id"] = "changed"
+	assert_eq(details.members[0].team_id, "red", "The members getter returns a copy")
+
+
+func test_match_details_server_details() -> void:
+	if not _hooks_available:
+		return
+	var fixture := _begin("join", _snapshot(STATUS_JOINING, "offline-ticket"))
+	var details_input := _matched_details()
+	details_input["server_details"] = {
+		"fqdn": "server.example.test",
+		"ipv4_address": "10.0.0.5",
+		"region": "WestUs",
+		"ports": [
+			{"name": "game", "num": 7777, "protocol": PlayFabMatchDetails.PROTOCOL_UDP},
+			{"name": "admin", "num": 8080, "protocol": PlayFabMatchDetails.PROTOCOL_TCP},
+		],
+	}
+	_batch(fixture, [_completed_with_details(fixture.ticket, "match-server", "", details_input)])
+	_assert_terminal_delivery(fixture, EVENT_COMPLETED)
+
+	var details = fixture.ticket.match_details
+	assert_not_null(details)
+	if details == null:
+		return
+	assert_true(details.has_server_details())
+	var server: Dictionary = details.server_details
+	assert_eq(server.fqdn, "server.example.test")
+	assert_eq(server.ipv4_address, "10.0.0.5")
+	assert_eq(server.region, "WestUs")
+	assert_eq(server.ports.size(), 2)
+	if server.ports.size() == 2:
+		assert_eq(server.ports[0], {"name": "game", "num": 7777, "protocol": PlayFabMatchDetails.PROTOCOL_UDP})
+		assert_eq(server.ports[1], {"name": "admin", "num": 8080, "protocol": PlayFabMatchDetails.PROTOCOL_TCP})
+
+
+func test_match_details_unavailable_fails_completion() -> void:
+	if not _hooks_available:
+		return
+	var fixture := _begin("join", _snapshot(STATUS_JOINING, "offline-ticket"))
+	var change := _completed(fixture.ticket, STATUS_MATCHED, S_OK, "offline-ticket", "match-missing", "")
+	change.snapshot["match_details_hresult"] = E_UNEXPECTED
+	_batch(fixture, [change])
+
+	_assert_terminal_delivery(fixture, EVENT_FAILED)
+	var terminal := _terminal_events(fixture.ticket_events)
+	if terminal.size() == 1:
+		assert_false(terminal[0].result.ok)
+		assert_eq(terminal[0].result.code, "match_details_unavailable")
+		_assert_hresult(terminal[0].result, E_UNEXPECTED, "Missing match details")
+	assert_eq(fixture.factory_results.size(), 1)
+	if fixture.factory_results.size() == 1:
+		assert_false(fixture.factory_results[0].ok)
+	assert_null(fixture.ticket.match_details)

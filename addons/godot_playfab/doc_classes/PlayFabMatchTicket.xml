@@ -19,7 +19,7 @@
 		    if status == PlayFabMatchTicket.STATUS_WAITING_FOR_PLAYERS:
 		        _publish_ticket_id_once(ticket.ticket_id)
 		[/codeblock]
-		[member members] contains only the local users supplied when this client created or joined the ticket. It is not the completed match roster.
+		[member members] contains only the local users supplied when this client created or joined the ticket. It is not the completed match roster. Read the full roster from [member match_details].
 	</description>
 	<tutorials></tutorials>
 	<methods>
@@ -35,6 +35,7 @@
 		<member name="members" type="Array" setter="" getter="get_members">Local signed-in users supplied by this client when creating or joining the ticket. Remote [member PlayFabMatchmakingTicketConfig.members_to_match_with] entries and the completed match roster are not stored here.</member>
 		<member name="match_id" type="String" setter="" getter="get_match_id">Matched PlayFab match id.</member>
 		<member name="arranged_lobby_connection_string" type="String" setter="" getter="get_arranged_lobby_connection_string">Arranged lobby connection string reported to title code.</member>
+		<member name="match_details" type="PlayFabMatchDetails" setter="" getter="get_match_details">Details of the completed match, including the full roster, region preferences, and allocated server. [code]null[/code] until the ticket status is [constant STATUS_MATCHED]. Stays readable after native destruction. If the ticket matched but the addon cannot read the details, the [constant COMPLETED] event is replaced by a [constant FAILED] event with code [code]match_details_unavailable[/code], and [method refresh_async] fails with code [code]match_ticket_refresh_failed[/code].</member>
 		<member name="properties" type="Dictionary" setter="" getter="get_properties">Diagnostic ticket properties.</member>
 	</members>
 	<signals>

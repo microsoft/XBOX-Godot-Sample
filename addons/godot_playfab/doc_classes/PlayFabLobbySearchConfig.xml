@@ -12,6 +12,7 @@
 		<member name="filter" type="String" setter="set_filter" getter="get_filter">PlayFab lobby search filter string, for example [code]string_key1 eq "duos"[/code] or [code]number_key1 ge 1000[/code].</member>
 		<member name="order_by" type="String" setter="set_order_by" getter="get_order_by">PlayFab lobby search sort string, for example [code]number_key1 desc[/code].</member>
 		<member name="max_results" type="int" setter="set_max_results" getter="get_max_results">Requested result count, from 1 to 50.</member>
+		<member name="friends_filter" type="PlayFabLobbySearchFriendsFilter" setter="set_friends_filter" getter="get_friends_filter">Optional friends restriction. When [code]null[/code] (the default), the search is not limited to friends. When set, the search returns only lobbies that a friend of the searching user owns, and each [PlayFabLobbySummary] reports the matching friends in [member PlayFabLobbySummary.friends].</member>
 	</members>
 	<signals></signals>
 	<constants></constants>

@@ -213,8 +213,9 @@ func get_local_chat_control() -> PlayFabPartyChatControl
 func is_host_network() -> bool
 func leave_async() -> Signal
 
-# Live diagnostics. Both are synchronous reads of native Party state.
+# Live diagnostics. All are synchronous reads of native Party state.
 func get_statistics(statistics: PackedInt32Array = PackedInt32Array()) -> Dictionary
+func get_peer_statistics(peer_id: int, statistics: PackedInt32Array = PackedInt32Array()) -> PlayFabResult
 func get_device_connection_type(peer_id: int) -> int
 ```
 
@@ -414,6 +415,22 @@ if network.get_device_connection_type(peer_id) == PlayFabParty.DEVICE_CONNECTION
 ```
 
 `get_statistics()` keys are the lower snake case statistic names (`average_relay_server_round_trip_latency_ms`, `currently_queued_send_messages`, …), matching the `PlayFabParty.NETWORK_STATISTIC_*` constants. `get_device_connection_type(peer_id)` reports what was actually negotiated; direct connections are only attempted when `direct_peer_connectivity` permits them.
+
+`get_peer_statistics(peer_id, subset)` calls `PartyLocalEndpoint::GetEndpointStatistics` for the remote endpoint of one peer. It accepts `PlayFabParty.ENDPOINT_STATISTIC_*` values (an empty subset returns all 9) and returns a `PlayFabResult`. On success, `data` uses the same lower snake case key style (`average_device_round_trip_latency_ms`, `timed_out_send_messages`, …). The device round-trip latency is to that peer's device; it is not the relay latency from `get_statistics()`. Failures are explicit, never zero values:
+
+| Code | Cause |
+|---|---|
+| `party_statistic_invalid` | a value in `statistics` is not an `EndpointStatistic` |
+| `party_resource_not_ready` | the network or local endpoint is not live |
+| `party_peer_is_local` | `peer_id` is the local peer id |
+| `party_peer_not_connected` | the peer is unknown or has left |
+| `party_statistics_failed` | the native call failed (`data.party_error`) |
+
+```gdscript
+var result := network.get_peer_statistics(peer_id, [PlayFabParty.ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS])
+if result.ok:
+    $PeerPing.text = "%d ms" % result.data.average_device_round_trip_latency_ms
+```
 
 Recommended permission constants:
 

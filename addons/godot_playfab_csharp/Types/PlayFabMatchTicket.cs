@@ -60,6 +60,8 @@ public sealed class PlayFabMatchTicket : PlayFabObject
 
     public string ArrangedLobbyConnectionString => GetString("arranged_lobby_connection_string");
 
+    public PlayFabMatchDetails MatchDetails => PlayFabMatchDetails.From(GetObject("match_details"));
+
     public Godot.Collections.Dictionary Properties => GetDict("properties");
 
     public Task<PlayFabResult> RefreshAsync() =>

@@ -579,6 +579,12 @@ public:
     // statistic. Returns { statistic_id: value } and an empty Dictionary when
     // the network is not attached.
     Dictionary get_statistics(const PackedInt32Array &p_statistics = PackedInt32Array()) const;
+    // Transport telemetry between the local endpoint and the remote endpoint
+    // for p_peer_id. p_statistics is a list of PlayFabParty.EndpointStatistic
+    // values; an empty array requests every statistic. Returns a PlayFabResult
+    // whose data is { statistic_key: value } on success. Errors are explicit:
+    // invalid statistic, detached network, local peer id, or unknown peer.
+    Ref<PlayFabResult> get_peer_statistics(int64_t p_peer_id, const PackedInt32Array &p_statistics = PackedInt32Array()) const;
     // PlayFabParty.DeviceConnectionType for the device backing p_peer_id:
     // whether traffic to that peer is relayed through the Party cloud relay or
     // travels over a direct peer-to-peer connection. Returns
@@ -855,6 +861,20 @@ public:
         NETWORK_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES = 13,
         NETWORK_STATISTIC_CANCELED_SEND_MESSAGES = 14,
         NETWORK_STATISTIC_CANCELED_SEND_MESSAGE_BYTES = 15,
+    };
+
+    // Keys accepted by PlayFabPartyNetwork.get_peer_statistics(); values match
+    // PartyEndpointStatistic.
+    enum EndpointStatistic : int64_t {
+        ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGES = 0,
+        ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGE_BYTES = 1,
+        ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGES = 2,
+        ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGE_BYTES = 3,
+        ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGES = 4,
+        ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES = 5,
+        ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGES = 6,
+        ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGE_BYTES = 7,
+        ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS = 8,
     };
 
     enum DeviceConnectionType : int64_t {
@@ -1138,6 +1158,7 @@ VARIANT_ENUM_CAST(godot::PlayFabParty::ChatMessageOptions);
 VARIANT_ENUM_CAST(godot::PlayFabParty::SynthesizeTextToSpeechType);
 VARIANT_ENUM_CAST(godot::PlayFabParty::Gender);
 VARIANT_ENUM_CAST(godot::PlayFabParty::NetworkStatistic);
+VARIANT_ENUM_CAST(godot::PlayFabParty::EndpointStatistic);
 VARIANT_ENUM_CAST(godot::PlayFabParty::DeviceConnectionType);
 
 #endif // GODOT_PLAYFAB_PARTY_H

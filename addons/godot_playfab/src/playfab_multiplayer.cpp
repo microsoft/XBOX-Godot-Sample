@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <godot_cpp/classes/json.hpp>
 
@@ -710,6 +712,10 @@ struct PlayFabMultiplayer::PendingOperation {
     Dictionary local_member_property_update;
     bool has_local_member_property_update = false;
     bool replace_local_member_properties = false;
+    // Owned copy of the force-remove target so the native key stays valid for
+    // the whole call.
+    std::string target_entity_id;
+    std::string target_entity_type;
     Ref<PlayFabResult> shutdown_result;
 };
 
@@ -969,6 +975,34 @@ void PlayFabLobbyJoinConfig::clear_restrict_invites_to_lobby_owner() {
     m_restrict_invites_to_lobby_owner = false;
     m_has_restrict_invites_to_lobby_owner = false;
 }
+void PlayFabLobbySearchFriendsFilter::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_include_steam_friends"), &PlayFabLobbySearchFriendsFilter::get_include_steam_friends);
+    ClassDB::bind_method(D_METHOD("set_include_steam_friends", "include"), &PlayFabLobbySearchFriendsFilter::set_include_steam_friends);
+    ClassDB::bind_method(D_METHOD("get_include_facebook_friends"), &PlayFabLobbySearchFriendsFilter::get_include_facebook_friends);
+    ClassDB::bind_method(D_METHOD("set_include_facebook_friends", "include"), &PlayFabLobbySearchFriendsFilter::set_include_facebook_friends);
+    ClassDB::bind_method(D_METHOD("get_xbox_friends_token"), &PlayFabLobbySearchFriendsFilter::get_xbox_friends_token);
+    ClassDB::bind_method(D_METHOD("set_xbox_friends_token", "token"), &PlayFabLobbySearchFriendsFilter::set_xbox_friends_token);
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "include_steam_friends"), "set_include_steam_friends", "get_include_steam_friends");
+    ADD_PROPERTY(PropertyInfo(Variant::BOOL, "include_facebook_friends"), "set_include_facebook_friends", "get_include_facebook_friends");
+    // PROPERTY_USAGE_NONE keeps the secret token out of inspectors and
+    // serialization while it stays readable from script.
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "xbox_friends_token", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE), "set_xbox_friends_token", "get_xbox_friends_token");
+}
+
+String PlayFabLobbySearchFriendsFilter::_to_string() const {
+    return vformat("<PlayFabLobbySearchFriendsFilter steam=%s facebook=%s xbox_token=%s>",
+            m_include_steam_friends ? "true" : "false",
+            m_include_facebook_friends ? "true" : "false",
+            m_xbox_friends_token.is_empty() ? "unset" : "set");
+}
+
+bool PlayFabLobbySearchFriendsFilter::get_include_steam_friends() const { return m_include_steam_friends; }
+void PlayFabLobbySearchFriendsFilter::set_include_steam_friends(bool p_include) { m_include_steam_friends = p_include; }
+bool PlayFabLobbySearchFriendsFilter::get_include_facebook_friends() const { return m_include_facebook_friends; }
+void PlayFabLobbySearchFriendsFilter::set_include_facebook_friends(bool p_include) { m_include_facebook_friends = p_include; }
+String PlayFabLobbySearchFriendsFilter::get_xbox_friends_token() const { return m_xbox_friends_token; }
+void PlayFabLobbySearchFriendsFilter::set_xbox_friends_token(const String &p_token) { m_xbox_friends_token = p_token; }
+
 void PlayFabLobbySearchConfig::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_filter"), &PlayFabLobbySearchConfig::get_filter);
     ClassDB::bind_method(D_METHOD("set_filter", "filter"), &PlayFabLobbySearchConfig::set_filter);
@@ -976,9 +1010,12 @@ void PlayFabLobbySearchConfig::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_order_by", "order_by"), &PlayFabLobbySearchConfig::set_order_by);
     ClassDB::bind_method(D_METHOD("get_max_results"), &PlayFabLobbySearchConfig::get_max_results);
     ClassDB::bind_method(D_METHOD("set_max_results", "max_results"), &PlayFabLobbySearchConfig::set_max_results);
+    ClassDB::bind_method(D_METHOD("get_friends_filter"), &PlayFabLobbySearchConfig::get_friends_filter);
+    ClassDB::bind_method(D_METHOD("set_friends_filter", "friends_filter"), &PlayFabLobbySearchConfig::set_friends_filter);
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "filter"), "set_filter", "get_filter");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "order_by"), "set_order_by", "get_order_by");
     ADD_PROPERTY(PropertyInfo(Variant::INT, "max_results"), "set_max_results", "get_max_results");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "friends_filter", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabLobbySearchFriendsFilter"), "set_friends_filter", "get_friends_filter");
 }
 
 String PlayFabLobbySearchConfig::get_filter() const { return m_filter; }
@@ -987,6 +1024,8 @@ String PlayFabLobbySearchConfig::get_order_by() const { return m_order_by; }
 void PlayFabLobbySearchConfig::set_order_by(const String &p_order_by) { m_order_by = p_order_by; }
 int64_t PlayFabLobbySearchConfig::get_max_results() const { return m_max_results; }
 void PlayFabLobbySearchConfig::set_max_results(int64_t p_max_results) { m_max_results = p_max_results; }
+Ref<PlayFabLobbySearchFriendsFilter> PlayFabLobbySearchConfig::get_friends_filter() const { return m_friends_filter; }
+void PlayFabLobbySearchConfig::set_friends_filter(const Ref<PlayFabLobbySearchFriendsFilter> &p_friends_filter) { m_friends_filter = p_friends_filter; }
 
 void PlayFabMatchmakingMember::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_user"), &PlayFabMatchmakingMember::get_user);
@@ -1124,6 +1163,7 @@ void PlayFabLobbySummary::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_member_count"), &PlayFabLobbySummary::get_member_count);
     ClassDB::bind_method(D_METHOD("get_search_properties"), &PlayFabLobbySummary::get_search_properties);
     ClassDB::bind_method(D_METHOD("get_lobby_properties"), &PlayFabLobbySummary::get_lobby_properties);
+    ClassDB::bind_method(D_METHOD("get_friends"), &PlayFabLobbySummary::get_friends);
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "lobby_id"), "", "get_lobby_id");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "connection_string"), "", "get_connection_string");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "owner_entity_key"), "", "get_owner_entity_key");
@@ -1131,7 +1171,11 @@ void PlayFabLobbySummary::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::INT, "member_count"), "", "get_member_count");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "search_properties"), "", "get_search_properties");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "lobby_properties"), "", "get_lobby_properties");
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "friends"), "", "get_friends");
 }
+
+void PlayFabLobbySummary::set_friends(const Array &p_friends) { m_friends = p_friends; }
+Array PlayFabLobbySummary::get_friends() const { return m_friends; }
 
 void PlayFabLobbySummary::set_snapshot(
         const String &p_lobby_id,
@@ -1289,6 +1333,7 @@ void PlayFabLobby::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_member_properties_async", "properties"), &PlayFabLobby::set_member_properties_async);
     ClassDB::bind_method(D_METHOD("set_membership_lock_async", "membership_lock"), &PlayFabLobby::set_membership_lock_async);
     ClassDB::bind_method(D_METHOD("post_update_async", "update"), &PlayFabLobby::post_update_async);
+    ClassDB::bind_method(D_METHOD("force_remove_member_async", "target_entity_key", "prevent_rejoin"), &PlayFabLobby::force_remove_member_async);
     ClassDB::bind_method(D_METHOD("leave_async"), &PlayFabLobby::leave_async);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     ClassDB::bind_method(D_METHOD("_test_seed_local_member", "entity_key", "properties"), &PlayFabLobby::_test_seed_local_member);
@@ -1631,12 +1676,96 @@ Signal PlayFabLobby::set_member_properties_async(const Dictionary &p_properties)
     }
     return m_owner->_set_member_properties_async(Ref<PlayFabLobby>(this), p_properties);
 }
+Signal PlayFabLobby::force_remove_member_async(const Dictionary &p_target_entity_key, bool p_prevent_rejoin) {
+    if (m_owner == nullptr) {
+        return detached_error_signal(E_INVALIDARG, "invalid_lobby", "force_remove_member_async requires a PlayFabLobby created or joined through PlayFab.multiplayer.");
+    }
+    return m_owner->_force_remove_lobby_member_async(Ref<PlayFabLobby>(this), p_target_entity_key, p_prevent_rejoin);
+}
 Signal PlayFabLobby::leave_async() {
     if (m_owner == nullptr) {
         return detached_error_signal(E_INVALIDARG, "invalid_lobby", "leave_async requires a PlayFabLobby created or joined through PlayFab.multiplayer.");
     }
     return m_owner->_leave_lobby_async(Ref<PlayFabLobby>(this));
 }
+
+void PlayFabMatchDetails::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_match_id"), &PlayFabMatchDetails::get_match_id);
+    ClassDB::bind_method(D_METHOD("get_arranged_lobby_connection_string"), &PlayFabMatchDetails::get_arranged_lobby_connection_string);
+    ClassDB::bind_method(D_METHOD("get_members"), &PlayFabMatchDetails::get_members);
+    ClassDB::bind_method(D_METHOD("get_region_preferences"), &PlayFabMatchDetails::get_region_preferences);
+    ClassDB::bind_method(D_METHOD("get_server_details"), &PlayFabMatchDetails::get_server_details);
+    ClassDB::bind_method(D_METHOD("has_server_details"), &PlayFabMatchDetails::has_server_details);
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "match_id"), "", "get_match_id");
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "arranged_lobby_connection_string"), "", "get_arranged_lobby_connection_string");
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "members"), "", "get_members");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "region_preferences"), "", "get_region_preferences");
+    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "server_details"), "", "get_server_details");
+
+    BIND_CONSTANT(PROTOCOL_TCP);
+    BIND_CONSTANT(PROTOCOL_UDP);
+}
+
+void PlayFabMatchDetails::copy_from_native(const PFMatchmakingMatchDetails &p_details) {
+    m_match_id = pf_string(p_details.matchId);
+    m_arranged_lobby_connection_string = pf_string(p_details.lobbyArrangementString);
+
+    m_members.clear();
+    if (p_details.members != nullptr) {
+        for (uint32_t i = 0; i < p_details.memberCount; ++i) {
+            const PFMatchmakingMatchMember &native_member = p_details.members[i];
+            Dictionary member;
+            member["entity_key"] = entity_key_to_dictionary(&native_member.entityKey);
+            member["team_id"] = pf_string(native_member.teamId);
+            const String attributes_json = pf_string(native_member.attributes);
+            Dictionary attributes;
+            if (!attributes_json.is_empty()) {
+                Ref<JSON> parser;
+                parser.instantiate();
+                if (parser->parse(attributes_json) == OK && parser->get_data().get_type() == Variant::DICTIONARY) {
+                    attributes = parser->get_data();
+                }
+            }
+            member["attributes"] = attributes;
+            member["attributes_json"] = attributes_json;
+            m_members.push_back(member);
+        }
+    }
+
+    m_region_preferences.clear();
+    if (p_details.regionPreferences != nullptr) {
+        for (uint32_t i = 0; i < p_details.regionPreferenceCount; ++i) {
+            m_region_preferences.push_back(pf_string(p_details.regionPreferences[i]));
+        }
+    }
+
+    m_server_details.clear();
+    m_has_server_details = p_details.serverDetails != nullptr;
+    if (m_has_server_details) {
+        const PFMultiplayerServerDetails &server = *p_details.serverDetails;
+        m_server_details["fqdn"] = pf_string(server.fqdn);
+        m_server_details["ipv4_address"] = pf_string(server.ipv4Address);
+        m_server_details["region"] = pf_string(server.region);
+        Array ports;
+        if (server.ports != nullptr) {
+            for (uint32_t i = 0; i < server.portCount; ++i) {
+                Dictionary port;
+                port["name"] = pf_string(server.ports[i].name);
+                port["num"] = static_cast<int64_t>(server.ports[i].num);
+                port["protocol"] = static_cast<int64_t>(server.ports[i].protocol);
+                ports.push_back(port);
+            }
+        }
+        m_server_details["ports"] = ports;
+    }
+}
+
+String PlayFabMatchDetails::get_match_id() const { return m_match_id; }
+String PlayFabMatchDetails::get_arranged_lobby_connection_string() const { return m_arranged_lobby_connection_string; }
+Array PlayFabMatchDetails::get_members() const { return m_members.duplicate(true); }
+PackedStringArray PlayFabMatchDetails::get_region_preferences() const { return m_region_preferences; }
+Dictionary PlayFabMatchDetails::get_server_details() const { return m_server_details.duplicate(true); }
+bool PlayFabMatchDetails::has_server_details() const { return m_has_server_details; }
 
 void PlayFabMatchTicket::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_ticket_id"), &PlayFabMatchTicket::get_ticket_id);
@@ -1645,6 +1774,7 @@ void PlayFabMatchTicket::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_members"), &PlayFabMatchTicket::get_members);
     ClassDB::bind_method(D_METHOD("get_match_id"), &PlayFabMatchTicket::get_match_id);
     ClassDB::bind_method(D_METHOD("get_arranged_lobby_connection_string"), &PlayFabMatchTicket::get_arranged_lobby_connection_string);
+    ClassDB::bind_method(D_METHOD("get_match_details"), &PlayFabMatchTicket::get_match_details);
     ClassDB::bind_method(D_METHOD("get_properties"), &PlayFabMatchTicket::get_properties);
     ClassDB::bind_method(D_METHOD("is_complete"), &PlayFabMatchTicket::is_complete);
     ClassDB::bind_method(D_METHOD("is_cancelled"), &PlayFabMatchTicket::is_cancelled);
@@ -1656,6 +1786,7 @@ void PlayFabMatchTicket::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "members"), "", "get_members");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "match_id"), "", "get_match_id");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "arranged_lobby_connection_string"), "", "get_arranged_lobby_connection_string");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "match_details", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabMatchDetails"), "", "get_match_details");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "properties"), "", "get_properties");
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::OBJECT, "change", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabMatchTicketStateChange")));
 
@@ -1701,6 +1832,69 @@ HRESULT PlayFabMatchTicket::refresh_snapshot() {
         set_match_details(
                 String(m_test_next_native_snapshot.get("match_id", String())),
                 String(m_test_next_native_snapshot.get("arranged_lobby_connection_string", String())));
+        if (m_test_next_native_snapshot.has("match_details_hresult")) {
+            apply_native_match_details(
+                    static_cast<HRESULT>(static_cast<uint32_t>(int64_t(m_test_next_native_snapshot["match_details_hresult"]))),
+                    nullptr);
+        } else if (status == PFMatchmakingTicketStatus::Matched || m_test_next_native_snapshot.has("match_details")) {
+            // Build a short-lived native struct so the fixture exercises the
+            // same deep copy as the SDK path. The storage is released before
+            // the snapshot is read.
+            const Dictionary details = m_test_next_native_snapshot.get("match_details", Dictionary());
+            std::deque<std::string> strings;
+            auto keep = [&strings](const Variant &p_value) -> const char * {
+                strings.emplace_back(String(p_value).utf8().get_data());
+                return strings.back().c_str();
+            };
+            const Array members = details.get("members", Array());
+            std::vector<PFMatchmakingMatchMember> native_members(members.size());
+            for (int64_t i = 0; i < members.size(); ++i) {
+                const Dictionary member = members[i];
+                const Dictionary entity_key = member.get("entity_key", Dictionary());
+                native_members[i].entityKey.id = keep(entity_key.get("id", String()));
+                native_members[i].entityKey.type = keep(entity_key.get("type", String()));
+                native_members[i].teamId = member.has("team_id") ? keep(member["team_id"]) : nullptr;
+                native_members[i].attributes = member.has("attributes_json") ? keep(member["attributes_json"]) : nullptr;
+            }
+            const PackedStringArray regions = details.get("region_preferences", PackedStringArray());
+            std::vector<const char *> native_regions;
+            for (int64_t i = 0; i < regions.size(); ++i) {
+                native_regions.push_back(keep(regions[i]));
+            }
+            PFMultiplayerServerDetails native_server = {};
+            std::vector<PFMultiplayerPort> native_ports;
+            if (details.has("server_details")) {
+                const Dictionary server = details["server_details"];
+                native_server.fqdn = keep(server.get("fqdn", String()));
+                native_server.ipv4Address = keep(server.get("ipv4_address", String()));
+                native_server.region = keep(server.get("region", String()));
+                const Array ports = server.get("ports", Array());
+                for (int64_t i = 0; i < ports.size(); ++i) {
+                    const Dictionary port = ports[i];
+                    PFMultiplayerPort native_port = {};
+                    native_port.name = keep(port.get("name", String()));
+                    native_port.num = static_cast<uint32_t>(int64_t(port.get("num", 0)));
+                    native_port.protocol = static_cast<PFMultiplayerProtocolType>(int64_t(port.get("protocol", 0)));
+                    native_ports.push_back(native_port);
+                }
+                native_server.ports = native_ports.empty() ? nullptr : native_ports.data();
+                native_server.portCount = static_cast<uint32_t>(native_ports.size());
+            }
+            PFMatchmakingMatchDetails native_details = {};
+            native_details.matchId = keep(details.get("match_id", m_test_next_native_snapshot.get("match_id", String())));
+            native_details.lobbyArrangementString = keep(details.get(
+                    "arranged_lobby_connection_string",
+                    m_test_next_native_snapshot.get("arranged_lobby_connection_string", String())));
+            native_details.members = native_members.empty() ? nullptr : native_members.data();
+            native_details.memberCount = static_cast<uint32_t>(native_members.size());
+            native_details.regionPreferences = native_regions.empty() ? nullptr : native_regions.data();
+            native_details.regionPreferenceCount = static_cast<uint32_t>(native_regions.size());
+            native_details.serverDetails = details.has("server_details") ? &native_server : nullptr;
+            apply_native_match_details(S_OK, &native_details);
+        }
+        if (status == PFMatchmakingTicketStatus::Matched && m_match_details.is_null()) {
+            return m_match_details_hresult;
+        }
         return S_OK;
     }
 #endif
@@ -1721,12 +1915,34 @@ HRESULT PlayFabMatchTicket::refresh_snapshot() {
     }
 
     const PFMatchmakingMatchDetails *match = nullptr;
-    if (SUCCEEDED(PFMatchmakingTicketGetMatch(m_ticket_handle, &match)) && match != nullptr) {
-        set_match_details(pf_string(match->matchId), pf_string(match->lobbyArrangementString));
+    const HRESULT match_hr = PFMatchmakingTicketGetMatch(m_ticket_handle, &match);
+    apply_native_match_details(match_hr, match);
+    if (status == PFMatchmakingTicketStatus::Matched && m_match_details.is_null()) {
+        return m_match_details_hresult;
     }
 
     return S_OK;
 }
+
+void PlayFabMatchTicket::apply_native_match_details(HRESULT p_get_match_hresult, const PFMatchmakingMatchDetails *p_match) {
+    if (SUCCEEDED(p_get_match_hresult) && p_match != nullptr) {
+        Ref<PlayFabMatchDetails> details;
+        details.instantiate();
+        details->copy_from_native(*p_match);
+        m_match_details = details;
+        m_match_details_hresult = S_OK;
+        set_match_details(details->get_match_id(), details->get_arranged_lobby_connection_string());
+        return;
+    }
+    // GetMatch is expected to fail before the ticket is matched. Keep the
+    // failure only when the ticket is matched and no snapshot was copied.
+    if (m_status == static_cast<int64_t>(PFMatchmakingTicketStatus::Matched) && m_match_details.is_null()) {
+        m_match_details_hresult = FAILED(p_get_match_hresult) ? p_get_match_hresult : E_UNEXPECTED;
+    }
+}
+
+HRESULT PlayFabMatchTicket::get_match_details_hresult() const { return m_match_details_hresult; }
+Ref<PlayFabMatchDetails> PlayFabMatchTicket::get_match_details() const { return m_match_details; }
 
 void PlayFabMatchTicket::set_match_details(const String &p_match_id, const String &p_arranged_lobby_connection_string) {
     m_match_id = p_match_id;
@@ -1782,6 +1998,11 @@ void PlayFabMultiplayer::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_lobby", "lobby_id"), &PlayFabMultiplayer::get_lobby);
     ClassDB::bind_method(D_METHOD("get_match_tickets"), &PlayFabMultiplayer::get_match_tickets);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
+    ClassDB::bind_method(D_METHOD("_test_begin_force_remove_fixture", "local_entity_key"), &PlayFabMultiplayer::_test_begin_force_remove_fixture);
+    ClassDB::bind_method(D_METHOD("_test_set_force_remove_start_hresult", "hresult"), &PlayFabMultiplayer::_test_set_force_remove_start_hresult);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_snapshot"), &PlayFabMultiplayer::_test_force_remove_snapshot);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_member_removed", "lobby", "entity_key"), &PlayFabMultiplayer::_test_force_remove_member_removed);
+    ClassDB::bind_method(D_METHOD("_test_force_remove_member_completed", "lobby", "hresult"), &PlayFabMultiplayer::_test_force_remove_member_completed);
     ClassDB::bind_method(D_METHOD("_test_enqueue_shutdown_pending"), &PlayFabMultiplayer::_test_enqueue_shutdown_pending);
     ClassDB::bind_method(D_METHOD("_test_set_cleanup_failure", "fail"), &PlayFabMultiplayer::_test_set_cleanup_failure);
     ClassDB::bind_method(D_METHOD("_test_pending_operation_count"), &PlayFabMultiplayer::_test_pending_operation_count);
@@ -2283,6 +2504,16 @@ void PlayFabMultiplayer::shutdown() {
     std::vector<PFLobbyHandle> leave_requested;
     auto request_lobby_leaves = [&]() {
         std::vector<Ref<PlayFabLobby>> lobbies_snapshot = m_lobbies;
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+        if (m_test_force_remove_fixture) {
+            for (const Ref<PlayFabLobby> &lobby : lobbies_snapshot) {
+                if (lobby.is_valid()) {
+                    lobby->mark_disconnected();
+                }
+            }
+            return;
+        }
+#endif
         for (const Ref<PlayFabLobby> &lobby : lobbies_snapshot) {
             if (!lobby.is_valid() || lobby->is_disconnected() || lobby->get_native_handle() == nullptr) {
                 continue;
@@ -2677,6 +2908,20 @@ Signal PlayFabMultiplayer::find_lobbies_async(const Ref<PlayFabUser> &p_user, co
     search_config.sortString = search->get_order_by().strip_edges().is_empty() ? nullptr : sort_utf8.get_data();
     search_config.clientSearchResultCount = &max_results;
 
+    // The token is a secret: keep it out of every error message and log.
+    PFLobbySearchFriendsFilter friends_filter = {};
+    CharString xbox_token_utf8;
+    const Ref<PlayFabLobbySearchFriendsFilter> requested_friends_filter = search->get_friends_filter();
+    if (requested_friends_filter.is_valid()) {
+        friends_filter.includeSteamFriends = requested_friends_filter->get_include_steam_friends();
+        friends_filter.includeFacebookFriends = requested_friends_filter->get_include_facebook_friends();
+        const String xbox_token = requested_friends_filter->get_xbox_friends_token().strip_edges();
+        if (!xbox_token.is_empty()) {
+            xbox_token_utf8 = xbox_token.utf8();
+            friends_filter.includeXboxFriendsToken = xbox_token_utf8.get_data();
+        }
+        search_config.friendsFilter = &friends_filter;
+    }
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
     PendingOperation *operation = _create_pending_operation(0, pending_signal);
 
@@ -2878,6 +3123,11 @@ Signal PlayFabMultiplayer::_leave_lobby_async(const Ref<PlayFabLobby> &p_lobby) 
     }
 
     Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_test_force_remove_fixture) {
+        m_test_force_remove_signals.push_back(pending_signal);
+    }
+#endif
     PendingOperation *operation = _create_pending_operation(PlayFabLobby::MEMBER_REMOVED, pending_signal);
     operation->lobby = p_lobby;
 
@@ -2886,6 +3136,74 @@ Signal PlayFabMultiplayer::_leave_lobby_async(const Ref<PlayFabLobby> &p_lobby) 
     if (FAILED(hr)) {
         _release_pending_operation(operation);
         Ref<PlayFabResult> result = multiplayer_hresult_error(hr, "Failed to start leaving the PlayFab lobby.", "lobby_leave_start_failed");
+        pending_signal->complete_deferred(result);
+    }
+
+    return pending_signal->get_completed_signal();
+}
+
+Signal PlayFabMultiplayer::_force_remove_lobby_member_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_target_entity_key, bool p_prevent_rejoin) {
+    if (m_shutting_down) {
+        return _make_error_signal(E_ABORT, "shutting_down", "PlayFab Multiplayer operations cannot start while shutdown is in progress.");
+    }
+    if (!m_initialized) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_handle == nullptr && !m_test_force_remove_fixture) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+#else
+    if (m_handle == nullptr) {
+        return _make_error_signal(E_FAIL, "not_initialized", "PlayFab Multiplayer is not initialized. Call PlayFab.multiplayer.initialize_async() first.");
+    }
+#endif
+    if (!p_lobby.is_valid() || p_lobby->get_native_handle() == nullptr) {
+        return _make_error_signal(E_INVALIDARG, "invalid_lobby", "PlayFabLobby.force_remove_member_async requires a tracked PlayFabLobby.");
+    }
+
+    const Variant id_variant = p_target_entity_key.get("id", Variant());
+    const Variant type_variant = p_target_entity_key.get("type", Variant());
+    const bool id_is_string = id_variant.get_type() == Variant::STRING || id_variant.get_type() == Variant::STRING_NAME;
+    const bool type_is_string = type_variant.get_type() == Variant::STRING || type_variant.get_type() == Variant::STRING_NAME;
+    const String target_id = id_is_string ? String(id_variant).strip_edges() : String();
+    const String target_type = type_is_string ? String(type_variant).strip_edges() : String();
+    if (target_id.is_empty() || target_type.is_empty()) {
+        return _make_error_signal(E_INVALIDARG, "invalid_target", "force_remove_member_async requires a target entity key with non-empty String id and type values.");
+    }
+    const Ref<PlayFabUser> local_user = p_lobby->get_local_user();
+    if (local_user.is_valid()) {
+        const Dictionary local_key = local_user->get_entity_key();
+        if (String(local_key.get("id", String())) == target_id && String(local_key.get("type", String())) == target_type) {
+            return _make_error_signal(E_INVALIDARG, "invalid_target", "force_remove_member_async cannot remove the local member. Use leave_async() instead.");
+        }
+    }
+
+    Ref<PlayFabPendingSignal> pending_signal = _make_pending_signal();
+    PendingOperation *operation = _create_pending_operation(PlayFabLobby::MEMBER_REMOVED, pending_signal);
+    operation->lobby = p_lobby;
+    operation->target_entity_id = std::string(target_id.utf8().get_data());
+    operation->target_entity_type = std::string(target_type.utf8().get_data());
+
+    PFEntityKey target_key = {};
+    target_key.id = operation->target_entity_id.c_str();
+    target_key.type = operation->target_entity_type.c_str();
+    // No client-side owner check: ownership can change while the request is
+    // in flight, so the service decides and the completion reports the result.
+    HRESULT hr = S_OK;
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (m_test_force_remove_fixture) {
+        ++m_test_force_remove_starts;
+        m_test_force_remove_prevent_rejoin = p_prevent_rejoin;
+        hr = m_test_force_remove_start_hresult;
+    } else
+#endif
+    {
+        hr = PFLobbyForceRemoveMember(p_lobby->get_native_handle(), &target_key, p_prevent_rejoin, operation);
+    }
+    if (FAILED(hr)) {
+        _release_pending_operation(operation);
+        Ref<PlayFabResult> result = multiplayer_hresult_error(hr, "Failed to start removing the PlayFab lobby member.", "lobby_force_remove_start_failed");
         pending_signal->complete_deferred(result);
     }
 
@@ -3113,6 +3431,101 @@ Array PlayFabMultiplayer::get_match_tickets() const {
 void PlayFabMultiplayer::_test_set_cleanup_failure(bool p_fail) {
     ERR_FAIL_COND(m_owner != nullptr || m_handle != nullptr);
     m_test_cleanup_failure = p_fail;
+}
+
+Ref<PlayFabLobby> PlayFabMultiplayer::_test_begin_force_remove_fixture(const Dictionary &p_local_entity_key) {
+    ERR_FAIL_COND_V_MSG(
+            m_owner != nullptr || m_handle != nullptr || m_initialized || m_processing_state_changes ||
+                    !m_lobbies.empty() || !m_pending_operations.empty() || !m_pending_operations_deferred_delete.empty(),
+            Ref<PlayFabLobby>(),
+            "Force-remove fixtures require an idle, detached PlayFabMultiplayer service.");
+    ERR_FAIL_COND_V_MSG(
+            String(p_local_entity_key.get("id", String())).is_empty() ||
+                    String(p_local_entity_key.get("type", String())).is_empty(),
+            Ref<PlayFabLobby>(),
+            "Force-remove fixtures require a local entity key.");
+
+    m_test_force_remove_fixture = true;
+    m_test_force_remove_start_hresult = S_OK;
+    m_test_force_remove_starts = 0;
+    m_test_force_remove_prevent_rejoin = false;
+    m_initialized = true;
+    m_shutting_down = false;
+    ++m_dispatch_generation;
+
+    Ref<PlayFabUser> local_user;
+    local_user.instantiate();
+    local_user->_test_set_entity_key(p_local_entity_key);
+
+    Ref<PlayFabLobby> lobby;
+    lobby.instantiate();
+    lobby->set_owner(this);
+    lobby->adopt_handle(
+            reinterpret_cast<PFLobbyHandle>(&m_test_force_remove_lobby_handle_storage),
+            local_user);
+    Dictionary remote_entity_key;
+    remote_entity_key["id"] = "remote-member";
+    remote_entity_key["type"] = "title_player_account";
+    lobby->_test_seed_local_member(remote_entity_key, Dictionary());
+    _track_lobby(lobby);
+    return lobby;
+}
+
+void PlayFabMultiplayer::_test_set_force_remove_start_hresult(int64_t p_hresult) {
+    ERR_FAIL_COND(!m_test_force_remove_fixture);
+    m_test_force_remove_start_hresult = static_cast<HRESULT>(static_cast<uint32_t>(p_hresult));
+}
+
+Dictionary PlayFabMultiplayer::_test_force_remove_snapshot() const {
+    Dictionary result;
+    result["starts"] = m_test_force_remove_starts;
+    result["prevent_rejoin"] = m_test_force_remove_prevent_rejoin;
+    result["pending"] = _test_pending_operation_count();
+    return result;
+}
+
+void PlayFabMultiplayer::_test_force_remove_member_removed(
+        const Ref<PlayFabLobby> &p_lobby,
+        const Dictionary &p_entity_key) {
+    ERR_FAIL_COND_MSG(!m_test_force_remove_fixture, "Force-remove state changes require an active fixture.");
+    ERR_FAIL_COND_MSG(p_lobby.is_null() || p_lobby->get_native_handle() == nullptr,
+            "Force-remove state changes require a live fixture lobby.");
+
+    const std::string entity_id = String(p_entity_key.get("id", String())).utf8().get_data();
+    const std::string entity_type = String(p_entity_key.get("type", String())).utf8().get_data();
+    PFLobbyMemberRemovedStateChange change = {};
+    change.stateChangeType = PFLobbyStateChangeType::MemberRemoved;
+    change.lobby = p_lobby->get_native_handle();
+    change.member.id = entity_id.c_str();
+    change.member.type = entity_type.c_str();
+    _process_lobby_member_removed(&change);
+}
+
+void PlayFabMultiplayer::_test_force_remove_member_completed(
+        const Ref<PlayFabLobby> &p_lobby,
+        int64_t p_hresult) {
+    ERR_FAIL_COND_MSG(!m_test_force_remove_fixture, "Force-remove state changes require an active fixture.");
+    ERR_FAIL_COND_MSG(p_lobby.is_null() || p_lobby->get_native_handle() == nullptr,
+            "Force-remove state changes require a live fixture lobby.");
+
+    PendingOperation *operation = nullptr;
+    for (PendingOperation *candidate : m_pending_operations) {
+        if (candidate != nullptr && candidate->kind == PlayFabLobby::MEMBER_REMOVED &&
+                candidate->lobby == p_lobby) {
+            operation = candidate;
+            break;
+        }
+    }
+    ERR_FAIL_COND_MSG(operation == nullptr, "Force-remove completion requires a pending operation.");
+
+    PFLobbyForceRemoveMemberCompletedStateChange change = {};
+    change.stateChangeType = PFLobbyStateChangeType::ForceRemoveMemberCompleted;
+    change.lobby = p_lobby->get_native_handle();
+    change.result = static_cast<HRESULT>(static_cast<uint32_t>(p_hresult));
+    change.targetMember.id = operation->target_entity_id.c_str();
+    change.targetMember.type = operation->target_entity_type.c_str();
+    change.asyncContext = operation;
+    _process_force_remove_member_completed(&change);
 }
 
 Signal PlayFabMultiplayer::_test_enqueue_shutdown_pending() {
@@ -3343,6 +3756,50 @@ void PlayFabMultiplayer::_emit_ticket_change(
     emit_signal("state_changed", service_change);
 }
 
+void PlayFabMultiplayer::_process_lobby_member_removed(const PFLobbyMemberRemovedStateChange *p_change) {
+    Ref<PlayFabLobby> lobby = _find_lobby(p_change->lobby);
+    if (!lobby.is_valid()) {
+        return;
+    }
+
+    Ref<PlayFabLobbyMember> removed_member = lobby->find_member(entity_key_to_dictionary(&p_change->member));
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (!m_test_force_remove_fixture)
+#endif
+    {
+        lobby->refresh_snapshot();
+    }
+    _emit_lobby_change(
+            PlayFabLobby::MEMBER_REMOVED,
+            lobby,
+            PlayFabResult::ok_result(),
+            removed_member,
+            Dictionary(),
+            from_member_removed_reason(p_change->reason));
+}
+
+void PlayFabMultiplayer::_process_force_remove_member_completed(
+        const PFLobbyForceRemoveMemberCompletedStateChange *p_change) {
+    PendingOperation *operation = static_cast<PendingOperation *>(p_change->asyncContext);
+    Ref<PlayFabLobby> lobby = operation != nullptr ? operation->lobby : _find_lobby(p_change->lobby);
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    if (!m_test_force_remove_fixture)
+#endif
+    {
+        // The member leaves the snapshot only through the native MemberRemoved
+        // change, never optimistically on operation completion.
+        if (lobby.is_valid() && lobby->get_native_handle() != nullptr) {
+            lobby->refresh_snapshot();
+        }
+    }
+    Dictionary data;
+    data["target_entity_key"] = entity_key_to_dictionary(&p_change->targetMember);
+    Ref<PlayFabResult> result = SUCCEEDED(p_change->result)
+            ? PlayFabResult::ok_result(lobby)
+            : multiplayer_hresult_error(p_change->result, "PlayFab lobby member removal failed.", "lobby_force_remove_failed", data);
+    _complete_pending_operation(operation, result);
+}
+
 int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
     uint32_t state_change_count = 0;
     const PFLobbyStateChange *const *state_changes = nullptr;
@@ -3461,6 +3918,13 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
                                 static_cast<int64_t>(search_result.currentMemberCount),
                                 search_properties,
                                 Dictionary());
+                        Array friends;
+                        if (search_result.friends != nullptr) {
+                            for (uint32_t friend_index = 0; friend_index < search_result.friendCount; ++friend_index) {
+                                friends.push_back(entity_key_to_dictionary(&search_result.friends[friend_index]));
+                            }
+                        }
+                        summary->set_friends(friends);
                         summaries.push_back(summary);
                     }
                 }
@@ -3494,6 +3958,10 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
                 }
                 _complete_pending_operation(operation, result);
                 _emit_lobby_change(completed_kind, lobby, result, updated_member);
+            } break;
+            case PFLobbyStateChangeType::ForceRemoveMemberCompleted: {
+                const auto *change = static_cast<const PFLobbyForceRemoveMemberCompletedStateChange *>(state_change);
+                _process_force_remove_member_completed(change);
             } break;
             case PFLobbyStateChangeType::LeaveLobbyCompleted: {
                 const auto *change = static_cast<const PFLobbyLeaveLobbyCompletedStateChange *>(state_change);
@@ -3545,21 +4013,7 @@ int PlayFabMultiplayer::_dispatch_lobby_state_changes() {
             } break;
             case PFLobbyStateChangeType::MemberRemoved: {
                 const auto *change = static_cast<const PFLobbyMemberRemovedStateChange *>(state_change);
-                Ref<PlayFabLobby> lobby = _find_lobby(change->lobby);
-                if (lobby.is_valid()) {
-                    // Resolve the removed member from the pre-refresh snapshot —
-                    // after refresh_snapshot() the SDK has already dropped them
-                    // from the members list and their properties are emptied.
-                    Ref<PlayFabLobbyMember> removed_member = lobby->find_member(entity_key_to_dictionary(&change->member));
-                    lobby->refresh_snapshot();
-                    _emit_lobby_change(
-                            PlayFabLobby::MEMBER_REMOVED,
-                            lobby,
-                            PlayFabResult::ok_result(),
-                            removed_member,
-                            Dictionary(),
-                            from_member_removed_reason(change->reason));
-                }
+                _process_lobby_member_removed(change);
             } break;
             case PFLobbyStateChangeType::Updated: {
                 const auto *change = static_cast<const PFLobbyUpdatedStateChange *>(state_change);
@@ -3765,7 +4219,16 @@ void PlayFabMultiplayer::_process_matchmaking_state_change(
                 "match_ticket_completed_failed",
                 ticket);
     } else if (ticket->get_status() == static_cast<int64_t>(PFMatchmakingTicketStatus::Matched)) {
-        result = PlayFabResult::ok_result(ticket);
+        if (ticket->get_match_details().is_valid()) {
+            result = PlayFabResult::ok_result(ticket);
+        } else {
+            const HRESULT details_hr = FAILED(ticket->get_match_details_hresult()) ? ticket->get_match_details_hresult() : E_UNEXPECTED;
+            result = multiplayer_hresult_error(
+                    details_hr,
+                    "PlayFab matchmaking ticket matched, but the match details are not available.",
+                    "match_details_unavailable",
+                    ticket);
+        }
     } else {
         result = PlayFabResult::error_result(
                 E_FAIL,

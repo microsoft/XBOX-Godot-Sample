@@ -219,12 +219,37 @@ public:
     void clear_restrict_invites_to_lobby_owner();
 };
 
+// Mirrors PFLobbySearchFriendsFilter. When assigned to a search config, the
+// search returns only lobbies owned by the searcher's friends. PlayFab friends
+// are always included; the flags add friends from linked external accounts.
+class PlayFabLobbySearchFriendsFilter : public RefCounted {
+    GDCLASS(PlayFabLobbySearchFriendsFilter, RefCounted);
+
+    bool m_include_steam_friends = false;
+    bool m_include_facebook_friends = false;
+    // Secret: never log, print, or serialize this value.
+    String m_xbox_friends_token;
+
+protected:
+    static void _bind_methods();
+    String _to_string() const;
+
+public:
+    bool get_include_steam_friends() const;
+    void set_include_steam_friends(bool p_include);
+    bool get_include_facebook_friends() const;
+    void set_include_facebook_friends(bool p_include);
+    String get_xbox_friends_token() const;
+    void set_xbox_friends_token(const String &p_token);
+};
+
 class PlayFabLobbySearchConfig : public RefCounted {
     GDCLASS(PlayFabLobbySearchConfig, RefCounted);
 
     String m_filter;
     String m_order_by;
     int64_t m_max_results = 10;
+    Ref<PlayFabLobbySearchFriendsFilter> m_friends_filter;
 
 protected:
     static void _bind_methods();
@@ -236,6 +261,8 @@ public:
     void set_order_by(const String &p_order_by);
     int64_t get_max_results() const;
     void set_max_results(int64_t p_max_results);
+    Ref<PlayFabLobbySearchFriendsFilter> get_friends_filter() const;
+    void set_friends_filter(const Ref<PlayFabLobbySearchFriendsFilter> &p_friends_filter);
 };
 
 class PlayFabMatchmakingMember : public RefCounted {
@@ -341,11 +368,14 @@ class PlayFabLobbySummary : public RefCounted {
     int64_t m_member_count = 0;
     Dictionary m_search_properties;
     Dictionary m_lobby_properties;
+    Array m_friends;
 
 protected:
     static void _bind_methods();
 
 public:
+    void set_friends(const Array &p_friends);
+    Array get_friends() const;
     void set_snapshot(
             const String &p_lobby_id,
             const String &p_connection_string,
@@ -412,6 +442,36 @@ public:
     Ref<PlayFabUser> get_user() const;
     Dictionary get_properties() const;
     int64_t get_reason() const;
+};
+
+// Owned copy of PFMatchmakingMatchDetails. All native strings and arrays are
+// copied, so the snapshot stays valid after the native ticket is destroyed.
+class PlayFabMatchDetails : public RefCounted {
+    GDCLASS(PlayFabMatchDetails, RefCounted);
+
+    String m_match_id;
+    String m_arranged_lobby_connection_string;
+    Array m_members;
+    PackedStringArray m_region_preferences;
+    Dictionary m_server_details;
+    bool m_has_server_details = false;
+
+protected:
+    static void _bind_methods();
+
+public:
+    enum Protocol : int64_t {
+        PROTOCOL_TCP = 0,
+        PROTOCOL_UDP = 1,
+    };
+
+    void copy_from_native(const PFMatchmakingMatchDetails &p_details);
+    String get_match_id() const;
+    String get_arranged_lobby_connection_string() const;
+    Array get_members() const;
+    PackedStringArray get_region_preferences() const;
+    Dictionary get_server_details() const;
+    bool has_server_details() const;
 };
 
 class PlayFabMatchTicketStateChange : public RefCounted {
@@ -568,6 +628,7 @@ public:
     Signal set_member_properties_async(const Dictionary &p_properties);
     Signal set_membership_lock_async(int64_t p_membership_lock);
     Signal post_update_async(const Ref<PlayFabLobbyUpdateConfig> &p_update);
+    Signal force_remove_member_async(const Dictionary &p_target_entity_key, bool p_prevent_rejoin);
     Signal leave_async();
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     void _test_seed_local_member(const Dictionary &p_entity_key, const Dictionary &p_properties);
@@ -588,6 +649,8 @@ class PlayFabMatchTicket : public RefCounted {
     Array m_members;
     String m_match_id;
     String m_arranged_lobby_connection_string;
+    Ref<PlayFabMatchDetails> m_match_details;
+    HRESULT m_match_details_hresult = S_OK;
     Dictionary m_properties;
     bool m_destroyed = false;
     bool m_completion_received = false;
@@ -626,6 +689,8 @@ public:
     bool is_destroyed() const;
     HRESULT refresh_snapshot();
     void set_match_details(const String &p_match_id, const String &p_arranged_lobby_connection_string);
+    void apply_native_match_details(HRESULT p_get_match_hresult, const PFMatchmakingMatchDetails *p_match);
+    HRESULT get_match_details_hresult() const;
 
     String get_ticket_id() const;
     String get_queue_name() const;
@@ -633,6 +698,7 @@ public:
     Array get_members() const;
     String get_match_id() const;
     String get_arranged_lobby_connection_string() const;
+    Ref<PlayFabMatchDetails> get_match_details() const;
     Dictionary get_properties() const;
     bool is_complete() const;
     bool is_cancelled() const;
@@ -710,13 +776,26 @@ private:
             const Ref<PlayFabLobbyMember> &p_member = Ref<PlayFabLobbyMember>(),
             const Dictionary &p_properties = Dictionary(),
             int64_t p_reason = PlayFabLobbyStateChange::REASON_NONE);
+    void _process_lobby_member_removed(const PFLobbyMemberRemovedStateChange *p_change);
+    void _process_force_remove_member_completed(const PFLobbyForceRemoveMemberCompletedStateChange *p_change);
 #ifdef GODOT_PLAYFAB_TEST_HOOKS
     bool m_test_cleanup_failure = false;
+    bool m_test_force_remove_fixture = false;
+    HRESULT m_test_force_remove_start_hresult = S_OK;
+    int64_t m_test_force_remove_starts = 0;
+    bool m_test_force_remove_prevent_rejoin = false;
+    uint8_t m_test_force_remove_lobby_handle_storage = 0;
+    std::vector<Ref<PlayFabPendingSignal>> m_test_force_remove_signals;
     bool m_test_matchmaking_fixture = false;
     HRESULT m_test_match_ticket_cancel_result = S_OK;
     int64_t m_test_match_ticket_cancel_starts = 0;
     int64_t m_test_match_ticket_destroys = 0;
     void _test_set_cleanup_failure(bool p_fail);
+    Ref<PlayFabLobby> _test_begin_force_remove_fixture(const Dictionary &p_local_entity_key);
+    void _test_set_force_remove_start_hresult(int64_t p_hresult);
+    Dictionary _test_force_remove_snapshot() const;
+    void _test_force_remove_member_removed(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_entity_key);
+    void _test_force_remove_member_completed(const Ref<PlayFabLobby> &p_lobby, int64_t p_hresult);
     Signal _test_enqueue_shutdown_pending();
     int64_t _test_pending_operation_count() const;
     int64_t _test_join_match_ticket_readiness(int64_t p_status) const;
@@ -738,6 +817,7 @@ private:
             int64_t p_completion_kind = PlayFabLobby::UPDATE_COMPLETED);
     Signal _set_member_properties_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_properties);
     Signal _leave_lobby_async(const Ref<PlayFabLobby> &p_lobby);
+    Signal _force_remove_lobby_member_async(const Ref<PlayFabLobby> &p_lobby, const Dictionary &p_target_entity_key, bool p_prevent_rejoin);
     Signal _refresh_match_ticket_async(const Ref<PlayFabMatchTicket> &p_ticket);
     Signal _cancel_match_ticket_async(const Ref<PlayFabMatchTicket> &p_ticket);
 

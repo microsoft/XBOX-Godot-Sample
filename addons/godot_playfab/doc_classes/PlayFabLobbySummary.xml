@@ -14,6 +14,7 @@
 		<member name="member_count" type="int" setter="" getter="get_member_count">Current members.</member>
 		<member name="search_properties" type="Dictionary" setter="" getter="get_search_properties">Search properties returned by PlayFab.</member>
 		<member name="lobby_properties" type="Dictionary" setter="" getter="get_lobby_properties">Lobby properties when available.</member>
+		<member name="friends" type="Array" setter="" getter="get_friends">Entity key dictionaries ([code]{"id": ..., "type": ...}[/code]) of friends who are in this lobby. Empty unless the search used [member PlayFabLobbySearchConfig.friends_filter].</member>
 	</members>
 	<signals></signals>
 	<constants></constants>

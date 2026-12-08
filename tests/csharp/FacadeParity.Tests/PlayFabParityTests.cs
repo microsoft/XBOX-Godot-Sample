@@ -62,6 +62,42 @@ public class PlayFabParityTests
     }
 
     [Fact]
+    public void PartyEndpointStatisticSelectorsMatchNativeConstants()
+    {
+        var values = new (string NativeName, string ManagedName, int ExpectedValue)[]
+        {
+            ("ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGES", "ENDPOINTSTATISTICCURRENTLYQUEUEDSENDMESSAGES", 0),
+            ("ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGE_BYTES", "ENDPOINTSTATISTICCURRENTLYQUEUEDSENDMESSAGEBYTES", 1),
+            ("ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGES", "ENDPOINTSTATISTICCURRENTLYACTIVESENDMESSAGES", 2),
+            ("ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGE_BYTES", "ENDPOINTSTATISTICCURRENTLYACTIVESENDMESSAGEBYTES", 3),
+            ("ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGES", "ENDPOINTSTATISTICTIMEDOUTSENDMESSAGES", 4),
+            ("ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES", "ENDPOINTSTATISTICTIMEDOUTSENDMESSAGEBYTES", 5),
+            ("ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGES", "ENDPOINTSTATISTICCANCELEDSENDMESSAGES", 6),
+            ("ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGE_BYTES", "ENDPOINTSTATISTICCANCELEDSENDMESSAGEBYTES", 7),
+            ("ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS", "ENDPOINTSTATISTICAVERAGEDEVICEROUNDTRIPLATENCYMS", 8),
+        };
+        Type facadeType = typeof(GodotPlayFab.Services.PlayFabParty);
+        XDocument nativeDocs = XDocument.Load(
+            Path.Combine(RepoPaths.DocClasses("godot_playfab"), "PlayFabParty.xml"));
+        Dictionary<string, long> nativeValues = nativeDocs.Root
+            .Element("constants")
+            .Elements("constant")
+            .Where(constant => (string)constant.Attribute("enum") == "EndpointStatistic")
+            .ToDictionary(
+                constant => (string)constant.Attribute("name"),
+                constant => long.Parse((string)constant.Attribute("value")));
+
+        foreach ((string nativeName, string managedName, int expectedValue) in values)
+        {
+            FieldInfo managedConstant = facadeType.GetField(managedName);
+            Assert.NotNull(managedConstant);
+            Assert.Equal(expectedValue, managedConstant.GetRawConstantValue());
+            Assert.True(nativeValues.TryGetValue(nativeName, out long nativeValue));
+            Assert.Equal(expectedValue, nativeValue);
+        }
+    }
+
+    [Fact]
     public void ArrangedLobbyJoinConfigExposesPresenceMethodsAndProperties()
     {
         // Generic parity requires the members by name; these assertions also

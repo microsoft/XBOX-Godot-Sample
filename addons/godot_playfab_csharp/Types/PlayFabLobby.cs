@@ -105,6 +105,9 @@ public sealed class PlayFabLobby : PlayFabObject
     public Task<PlayFabResult> PostUpdateAsync(PlayFabLobbyUpdateConfig update) =>
         CallResultAsync("post_update_async", update?.Raw);
 
+    public Task<PlayFabResult> ForceRemoveMemberAsync(Godot.Collections.Dictionary targetEntityKey, bool preventRejoin) =>
+        CallResultAsync("force_remove_member_async", targetEntityKey ?? new Godot.Collections.Dictionary(), preventRejoin);
+
     public Task<PlayFabResult> LeaveAsync() =>
         CallResultAsync("leave_async");
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <iterator>
+#include <limits>
 #include <random>
 #include <string>
 
@@ -1521,6 +1522,7 @@ void PlayFabPartyNetwork::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_local_chat_control"), &PlayFabPartyNetwork::get_local_chat_control);
     ClassDB::bind_method(D_METHOD("is_host_network"), &PlayFabPartyNetwork::is_host_network);
     ClassDB::bind_method(D_METHOD("get_statistics", "statistics"), &PlayFabPartyNetwork::get_statistics, DEFVAL(PackedInt32Array()));
+    ClassDB::bind_method(D_METHOD("get_peer_statistics", "peer_id", "statistics"), &PlayFabPartyNetwork::get_peer_statistics, DEFVAL(PackedInt32Array()));
     ClassDB::bind_method(D_METHOD("get_device_connection_type", "peer_id"), &PlayFabPartyNetwork::get_device_connection_type);
     ClassDB::bind_method(D_METHOD("leave_async"), &PlayFabPartyNetwork::leave_async);
 
@@ -1660,6 +1662,110 @@ Dictionary PlayFabPartyNetwork::get_statistics(const PackedInt32Array &p_statist
         statistics[String(keys[i])] = static_cast<int64_t>(values[i]);
     }
     return statistics;
+}
+
+Ref<PlayFabResult> PlayFabPartyNetwork::get_peer_statistics(int64_t p_peer_id, const PackedInt32Array &p_statistics) const {
+    // Keys mirror PartyEndpointStatistic in the same lower snake case style as
+    // get_statistics().
+    static const struct {
+        Party::PartyEndpointStatistic statistic;
+        const char *key;
+    } k_statistics[] = {
+        { Party::PartyEndpointStatistic::CurrentlyQueuedSendMessages, "currently_queued_send_messages" },
+        { Party::PartyEndpointStatistic::CurrentlyQueuedSendMessageBytes, "currently_queued_send_message_bytes" },
+        { Party::PartyEndpointStatistic::CurrentlyActiveSendMessages, "currently_active_send_messages" },
+        { Party::PartyEndpointStatistic::CurrentlyActiveSendMessageBytes, "currently_active_send_message_bytes" },
+        { Party::PartyEndpointStatistic::TimedOutSendMessages, "timed_out_send_messages" },
+        { Party::PartyEndpointStatistic::TimedOutSendMessageBytes, "timed_out_send_message_bytes" },
+        { Party::PartyEndpointStatistic::CanceledSendMessages, "canceled_send_messages" },
+        { Party::PartyEndpointStatistic::CanceledSendMessageBytes, "canceled_send_message_bytes" },
+        { Party::PartyEndpointStatistic::AverageDeviceRoundTripLatencyInMilliseconds, "average_device_round_trip_latency_ms" },
+    };
+    constexpr int k_statistic_count = static_cast<int>(sizeof(k_statistics) / sizeof(k_statistics[0]));
+
+    std::vector<Party::PartyEndpointStatistic> requested;
+    std::vector<const char *> keys;
+    if (p_statistics.is_empty()) {
+        for (int i = 0; i < k_statistic_count; ++i) {
+            requested.push_back(k_statistics[i].statistic);
+            keys.push_back(k_statistics[i].key);
+        }
+    } else {
+        for (int i = 0; i < p_statistics.size(); ++i) {
+            const int32_t value = p_statistics[i];
+            if (value < 0 || value >= k_statistic_count) {
+                Dictionary data;
+                data["statistic"] = value;
+                return PlayFabResult::error_result(
+                        E_INVALIDARG,
+                        "party_statistic_invalid",
+                        vformat("PlayFabPartyNetwork.get_peer_statistics() received unknown endpoint statistic %d.", value),
+                        data);
+            }
+            requested.push_back(k_statistics[value].statistic);
+            keys.push_back(k_statistics[value].key);
+        }
+    }
+
+    if (p_peer_id <= 0 || p_peer_id > std::numeric_limits<int32_t>::max()) {
+        Dictionary data;
+        data["peer_id"] = p_peer_id;
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                PARTY_PEER_NOT_CONNECTED,
+                vformat("PlayFabPartyNetwork.get_peer_statistics() does not know peer %d. The peer is not connected or has left.", p_peer_id),
+                data);
+    }
+
+    if (m_native_network == nullptr || m_native_local_endpoint == nullptr || m_local_peer.is_null()) {
+        return PlayFabResult::error_result(
+                E_FAIL,
+                PARTY_RESOURCE_NOT_READY,
+                "PlayFabPartyNetwork.get_peer_statistics() requires a connected network with a local endpoint.");
+    }
+
+    Dictionary peer_data;
+    peer_data["peer_id"] = p_peer_id;
+    if (p_peer_id == static_cast<int64_t>(m_local_peer->m_unique_id)) {
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                "party_peer_is_local",
+                "PlayFabPartyNetwork.get_peer_statistics() requires a remote peer id, not the local peer id.",
+                peer_data);
+    }
+    Party::PartyEndpoint *endpoint = m_local_peer->get_peer_endpoint(static_cast<int32_t>(p_peer_id));
+    if (endpoint == nullptr) {
+        return PlayFabResult::error_result(
+                E_INVALIDARG,
+                PARTY_PEER_NOT_CONNECTED,
+                vformat("PlayFabPartyNetwork.get_peer_statistics() does not know peer %d. The peer is not connected or has left.", p_peer_id),
+                peer_data);
+    }
+
+    std::vector<uint64_t> values(requested.size(), 0);
+    Party::PartyEndpoint *targets[] = { endpoint };
+    const PartyError error = m_native_local_endpoint->GetEndpointStatistics(
+            1, targets, static_cast<uint32_t>(requested.size()), requested.data(), values.data());
+    if (PARTY_FAILED(error)) {
+        if (m_owner != nullptr) {
+            Ref<PlayFabResult> result = m_owner->_party_error_result(error, "party_statistics_failed", "PartyLocalEndpoint::GetEndpointStatistics");
+            Dictionary data = result->get_data();
+            data["peer_id"] = p_peer_id;
+            return result;
+        }
+        peer_data["party_error"] = static_cast<int64_t>(error);
+        return PlayFabResult::error_result(
+                E_FAIL,
+                "party_statistics_failed",
+                "PartyLocalEndpoint::GetEndpointStatistics failed.",
+                peer_data);
+    }
+
+    Dictionary statistics;
+    for (size_t i = 0; i < requested.size(); ++i) {
+        statistics[String(keys[i])] = static_cast<int64_t>(values[i]);
+    }
+    return PlayFabResult::ok_result(statistics);
 }
 
 int64_t PlayFabPartyNetwork::get_device_connection_type(int64_t p_peer_id) const {
@@ -5447,6 +5553,16 @@ void PlayFabParty::_bind_methods() {
     BIND_ENUM_CONSTANT(NETWORK_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES);
     BIND_ENUM_CONSTANT(NETWORK_STATISTIC_CANCELED_SEND_MESSAGES);
     BIND_ENUM_CONSTANT(NETWORK_STATISTIC_CANCELED_SEND_MESSAGE_BYTES);
+
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGE_BYTES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGE_BYTES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGE_BYTES);
+    BIND_ENUM_CONSTANT(ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS);
 
     BIND_ENUM_CONSTANT(DEVICE_CONNECTION_TYPE_RELAY_SERVER);
     BIND_ENUM_CONSTANT(DEVICE_CONNECTION_TYPE_DIRECT_PEER_CONNECTION);

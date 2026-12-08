@@ -24,4 +24,6 @@ public sealed class PlayFabLobbySummary : PlayFabObject
     public Godot.Collections.Dictionary SearchProperties => GetDict("search_properties");
 
     public Godot.Collections.Dictionary LobbyProperties => GetDict("lobby_properties");
+
+    public Godot.Collections.Array Friends => GetArray("friends");
 }

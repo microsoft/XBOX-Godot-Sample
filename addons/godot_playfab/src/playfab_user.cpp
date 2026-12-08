@@ -11,6 +11,9 @@ void PlayFabUser::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_custom_id"), &PlayFabUser::get_custom_id);
     ClassDB::bind_method(D_METHOD("get_entity_key"), &PlayFabUser::get_entity_key);
     ClassDB::bind_method(D_METHOD("has_local_user_handle"), &PlayFabUser::has_local_user_handle);
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+    ClassDB::bind_method(D_METHOD("_test_set_entity_key", "entity_key"), &PlayFabUser::_test_set_entity_key);
+#endif
 
     ADD_PROPERTY(PropertyInfo(Variant::INT, "local_id"), "", "get_local_id");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "custom_id"), "", "get_custom_id");
@@ -23,6 +26,13 @@ PlayFabUser::PlayFabUser() {}
 PlayFabUser::~PlayFabUser() {
     clear();
 }
+
+#ifdef GODOT_PLAYFAB_TEST_HOOKS
+void PlayFabUser::_test_set_entity_key(const Dictionary &p_entity_key) {
+    m_entity_id = String(p_entity_key.get("id", String()));
+    m_entity_type = String(p_entity_key.get("type", String()));
+}
+#endif
 
 uint64_t PlayFabUser::get_local_id() const {
     return m_local_id.value;

@@ -18,4 +18,6 @@ public sealed class PlayFabLobbySearchConfig : PlayFabObject
     public string OrderBy => GetString("order_by");
 
     public int MaxResults => GetInt32("max_results");
+
+    public PlayFabLobbySearchFriendsFilter FriendsFilter => PlayFabLobbySearchFriendsFilter.From(GetObject("friends_filter"));
 }
