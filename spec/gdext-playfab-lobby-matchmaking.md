@@ -144,6 +144,7 @@ func set_search_properties_async(search_properties: Dictionary) -> Signal
 func set_membership_lock_async(membership_lock: int) -> Signal
 func post_update_async(update: PlayFabLobbyUpdateConfig) -> Signal
 func set_member_properties_async(properties: Dictionary) -> Signal
+func force_remove_member_async(target_entity_key: Dictionary, prevent_rejoin: bool) -> Signal
 func leave_async() -> Signal
 ```
 
@@ -152,6 +153,14 @@ Lobby updates are object-scoped. When a lobby state change arrives, the addon up
 `post_update_async(update)` is the general lobby-update entry point; `set_properties_async`, `set_search_properties_async`, and `set_membership_lock_async` are thin single-field shims over it. Batching matters: a title that needs to lock membership, shrink capacity, and flip a search property at match start posts one `PlayFabLobbyUpdateConfig` so the lobby is never observable in a half-updated state.
 
 Update validation is deliberately stricter than create validation. `create_lobby_async` clamps `max_players` into `[2, 128]`; `post_update_async` refuses out-of-range or below-occupancy capacity with `invalid_update` instead, because silently rewriting a shrink that would evict members is worse than failing. No client-side owner check is applied: the native SDK permits a non-owner to claim `new_owner_entity_key` under manual or disabled owner migration, so ownership is enforced by the service.
+
+`force_remove_member_async(target_entity_key, prevent_rejoin)` maps to `PFMultiplayerForceRemoveMemberFromLobby`. The service enforces the owner-only rule; a rejected call completes with `lobby_force_remove_failed`. The addon fails the call immediately with `invalid_target` when the key is malformed or names the local user (use `leave_async()`), and with `invalid_lobby` when the lobby is detached. The service confirms the removal through the normal `MEMBER_REMOVED` state change. This removes Lobby membership only. It does not evict the member from a Party network and it is not a title-wide ban.
+
+```gdscript
+var result = await lobby.force_remove_member_async(member.entity_key, true)
+if not result.ok:
+    push_warning(result.code)
+```
 
 ### Lobby configs
 
@@ -240,7 +249,19 @@ extends RefCounted
 var filter: String = ""
 var order_by: String = ""
 var max_results: int = 10
+var friends_filter: PlayFabLobbySearchFriendsFilter = null
 ```
+
+```gdscript
+class_name PlayFabLobbySearchFriendsFilter
+extends RefCounted
+
+var include_steam_friends: bool = false
+var include_facebook_friends: bool = false
+var xbox_friends_token: String = "" # secret: not saved, not logged
+```
+
+When `friends_filter` is set, the addon fills `PFLobbySearchFriendsFilter` and the search returns only lobbies owned by friends of the searching user. PlayFab friends are always included; the fields add external-platform friends. Each `PlayFabLobbySummary.friends` then lists the matching friends' entity keys. The Xbox token is a secret: it is not saved with the object and it is not written to logs, errors, or `to_string()` output.
 
 ### Lobby payload wrappers
 
@@ -304,6 +325,7 @@ var max_member_count: int
 var member_count: int
 var search_properties: Dictionary
 var lobby_properties: Dictionary
+var friends: Array # entity keys; empty unless friends_filter was set
 
 func get_lobby_id() -> String
 func get_connection_string() -> String
@@ -387,6 +409,7 @@ var status: int
 var members: Array[PlayFabUser] # local users only
 var match_id: String
 var arranged_lobby_connection_string: String
+var match_details: PlayFabMatchDetails # null until the ticket is matched
 var properties: Dictionary
 
 func get_ticket_id() -> String
@@ -403,6 +426,36 @@ func cancel_async() -> Signal
 ```
 
 The `arranged_lobby_connection_string` is copied from native `PFMatchmakingMatchDetails.lobbyArrangementString`. It is reported to title code as optional follow-up data. The addon must not call `join_arranged_lobby_async(...)` from ticket-completion handling.
+
+`match_details` is a deep copy of `PFMatchmakingTicketGetMatch` output, made when the ticket reaches `STATUS_MATCHED`. `PlayFabMatchTicket.members` stays the local-user list; the matched roster is `match_details.members`.
+
+```gdscript
+class_name PlayFabMatchDetails
+extends RefCounted
+
+const PROTOCOL_TCP = 0
+const PROTOCOL_UDP = 1
+
+var match_id: String
+var arranged_lobby_connection_string: String
+var members: Array # [{entity_key, team_id, attributes, attributes_json}]
+var region_preferences: PackedStringArray
+var server_details: Dictionary # {fqdn, ipv4_address, region, ports: [{name, num, protocol}]}; empty when no server
+
+func has_server_details() -> bool
+```
+
+If the ticket is matched but the SDK returns no match details, completion fails with `match_details_unavailable` and the event kind is `FAILED`.
+
+```gdscript
+func _on_ticket_changed(change: PlayFabMatchTicketStateChange) -> void:
+    if change.kind == PlayFabMatchTicket.COMPLETED:
+        var details := change.ticket.match_details
+        for member in details.members:
+            print(member.entity_key.id, " team=", member.team_id)
+        if details.has_server_details():
+            print(details.server_details.ipv4_address)
+```
 
 `status` is the raw native value and remains an `int`. Use the prefix-separated
 status constants:

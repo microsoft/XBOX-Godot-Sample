@@ -245,8 +245,8 @@ plus the Multiplayer/Party value/config/state types.
 | `PlayFab.title_data` / `PlayFabTitleData` | `PlayFab.TitleData` | client service |
 | `PlayFab.multiplayer` / `PlayFabMultiplayer` | `PlayFab.Multiplayer` | service (Lobby + Matchmaking) |
 | `PlayFabMultiplayerConfig`, `PlayFabMultiplayerStateChange` | matching wrappers | config / state |
-| `PlayFabLobby`, `PlayFabLobbyConfig`, `PlayFabLobbyJoinConfig`, `PlayFabLobbySearchConfig`, `PlayFabLobbyMember`, `PlayFabLobbyInvite`, `PlayFabLobbySummary`, `PlayFabLobbySearchResult`, `PlayFabLobbyStateChange` | matching wrappers | lobby value/config/state |
-| `PlayFabMatchTicket`, `PlayFabMatchmakingMember`, `PlayFabMatchmakingTicketConfig`, `PlayFabMatchTicketStateChange` | matching wrappers | matchmaking value/config/state |
+| `PlayFabLobby`, `PlayFabLobbyConfig`, `PlayFabLobbyJoinConfig`, `PlayFabLobbySearchConfig`, `PlayFabLobbySearchFriendsFilter`, `PlayFabLobbyMember`, `PlayFabLobbyInvite`, `PlayFabLobbySummary`, `PlayFabLobbySearchResult`, `PlayFabLobbyStateChange` | matching wrappers | lobby value/config/state |
+| `PlayFabMatchTicket`, `PlayFabMatchDetails`, `PlayFabMatchmakingMember`, `PlayFabMatchmakingTicketConfig`, `PlayFabMatchTicketStateChange` | matching wrappers | matchmaking value/config/state |
 | `PlayFab.party` / `PlayFabParty` | `PlayFab.Party` | service (real-time net + chat) |
 | `PlayFabPartyConfig`, `PlayFabPartyTextMessageConfig`, `PlayFabPartyTextToSpeechProfile`, `PlayFabPartyMember`, `PlayFabPartyNetwork`, `PlayFabPartyNetworkStateChange`, `PlayFabPartyPeer`, `PlayFabPartyChat`, `PlayFabPartyChatControl`, `PlayFabPartyChatMessage`, `PlayFabPartyChatStateChange` | matching wrappers | party value/config/state/peer/chat |
 
