@@ -70,6 +70,14 @@ public sealed class PlayFabPartyNetwork : PlayFabObject
     public Godot.Collections.Dictionary GetStatistics(int[] statistics = null) =>
         Call("get_statistics", statistics ?? Array.Empty<int>()).AsGodotDictionary();
 
+    /// <summary>
+    /// Endpoint transport statistics for one remote peer. Pass
+    /// PlayFabParty.EndpointStatistic values to fetch a subset; null or empty
+    /// returns all of them. The result data is the statistics dictionary.
+    /// </summary>
+    public PlayFabResult GetPeerStatistics(long peerId, int[] statistics = null) =>
+        PlayFabResult.From(Call("get_peer_statistics", peerId, statistics ?? Array.Empty<int>()).AsGodotObject());
+
     public int GetDeviceConnectionType(int peerId) =>
         Call("get_device_connection_type", peerId).AsInt32();
 }

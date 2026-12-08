@@ -725,6 +725,8 @@ func _assert_all_shutdown_handles_invalid(fixture: Dictionary) -> void:
 		# A red run checks presence only; never dereference sentinel SDK handles.
 		if not handles.network:
 			assert_eq(network.get_statistics(), {})
+		if not handles.network or not handles.endpoint:
+			assert_eq(network.get_peer_statistics(2).code, "party_resource_not_ready")
 		if peer != null:
 			assert_eq(peer.get_connection_status(), MultiplayerPeer.CONNECTION_DISCONNECTED)
 			assert_eq(peer.get_unique_id(), 0)

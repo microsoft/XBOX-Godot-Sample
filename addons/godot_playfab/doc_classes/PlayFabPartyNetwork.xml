@@ -23,6 +23,14 @@
 		var stats := network.get_statistics([PlayFabParty.NETWORK_STATISTIC_AVERAGE_RELAY_SERVER_ROUND_TRIP_LATENCY_MS])
 		$PingLabel.text = "%d ms" % stats.average_relay_server_round_trip_latency_ms
 		[/codeblock]</description></method>
+		<method name="get_peer_statistics" qualifiers="const"><return type="PlayFabResult" /><param index="0" name="peer_id" type="int" /><param index="1" name="statistics" type="PackedInt32Array" default="PackedInt32Array()" /><description>Returns transport statistics between the local endpoint and the remote peer [param peer_id]. On success, [member PlayFabResult.data] is a [Dictionary] keyed by lower snake case statistic name (for example [code]average_device_round_trip_latency_ms[/code] or [code]timed_out_send_messages[/code]). Pass [enum PlayFabParty.EndpointStatistic] values in [param statistics] to fetch a subset; an empty array (the default) returns all of them.
+		The device round-trip latency is measured to that peer's device. It is not the same as the relay server latency from [method get_statistics].
+		The result is an error, not zero values, when: a statistic value is unknown ([code]party_statistic_invalid[/code]); the network has no live handle ([code]party_resource_not_ready[/code]); [param peer_id] is the local peer ([code]party_peer_is_local[/code]); the peer is unknown or has left ([code]party_peer_not_connected[/code]); or the native call fails ([code]party_statistics_failed[/code]).
+		[codeblock]
+		var result := network.get_peer_statistics(peer_id, [PlayFabParty.ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS])
+		if result.ok:
+		    $PeerPing.text = "%d ms" % result.data.average_device_round_trip_latency_ms
+		[/codeblock]</description></method>
 		<method name="get_device_connection_type" qualifiers="const"><return type="int" /><param index="0" name="peer_id" type="int" /><description>Returns whether traffic to [param peer_id] flows over a direct peer-to-peer connection or is relayed through the PlayFab Party relay server. See [enum PlayFabParty.DeviceConnectionType]. Falls back to [constant PlayFabParty.DEVICE_CONNECTION_TYPE_RELAY_SERVER] for an unknown peer.
 
 		Direct connections are only ever attempted when [member PlayFabPartyConfig.direct_peer_connectivity] permits them; this reports what was actually negotiated.</description></method>

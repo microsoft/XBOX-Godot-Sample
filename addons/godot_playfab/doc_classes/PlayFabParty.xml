@@ -122,6 +122,15 @@
 		<constant name="NETWORK_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES" value="13" enum="NetworkStatistic">Bytes discarded after exceeding their send timeout.</constant>
 		<constant name="NETWORK_STATISTIC_CANCELED_SEND_MESSAGES" value="14" enum="NetworkStatistic">Messages canceled before transmission.</constant>
 		<constant name="NETWORK_STATISTIC_CANCELED_SEND_MESSAGE_BYTES" value="15" enum="NetworkStatistic">Bytes canceled before transmission.</constant>
+		<constant name="ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGES" value="0" enum="EndpointStatistic">Messages to the peer that are queued and not yet sent.</constant>
+		<constant name="ENDPOINT_STATISTIC_CURRENTLY_QUEUED_SEND_MESSAGE_BYTES" value="1" enum="EndpointStatistic">Bytes to the peer that are queued and not yet sent.</constant>
+		<constant name="ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGES" value="2" enum="EndpointStatistic">Messages to the peer that are sent and not yet acknowledged.</constant>
+		<constant name="ENDPOINT_STATISTIC_CURRENTLY_ACTIVE_SEND_MESSAGE_BYTES" value="3" enum="EndpointStatistic">Bytes to the peer that are sent and not yet acknowledged.</constant>
+		<constant name="ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGES" value="4" enum="EndpointStatistic">Messages to the peer that timed out.</constant>
+		<constant name="ENDPOINT_STATISTIC_TIMED_OUT_SEND_MESSAGE_BYTES" value="5" enum="EndpointStatistic">Bytes to the peer that timed out.</constant>
+		<constant name="ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGES" value="6" enum="EndpointStatistic">Messages to the peer that were canceled before transmission.</constant>
+		<constant name="ENDPOINT_STATISTIC_CANCELED_SEND_MESSAGE_BYTES" value="7" enum="EndpointStatistic">Bytes to the peer that were canceled before transmission.</constant>
+		<constant name="ENDPOINT_STATISTIC_AVERAGE_DEVICE_ROUND_TRIP_LATENCY_MS" value="8" enum="EndpointStatistic">Average round-trip latency to the peer's device, in milliseconds. This is not the relay server latency.</constant>
 		<constant name="DEVICE_CONNECTION_TYPE_RELAY_SERVER" value="0" enum="DeviceConnectionType">Traffic to the peer is relayed through the PlayFab Party relay server.</constant>
 		<constant name="DEVICE_CONNECTION_TYPE_DIRECT_PEER_CONNECTION" value="1" enum="DeviceConnectionType">Traffic to the peer flows over a direct peer-to-peer connection.</constant>
 	</constants>
