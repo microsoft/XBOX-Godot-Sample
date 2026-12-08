@@ -448,6 +448,36 @@ public:
     int64_t get_reason() const;
 };
 
+// Owned copy of PFMatchmakingMatchDetails. All native strings and arrays are
+// copied, so the snapshot stays valid after the native ticket is destroyed.
+class PlayFabMatchDetails : public RefCounted {
+    GDCLASS(PlayFabMatchDetails, RefCounted);
+
+    String m_match_id;
+    String m_arranged_lobby_connection_string;
+    Array m_members;
+    PackedStringArray m_region_preferences;
+    Dictionary m_server_details;
+    bool m_has_server_details = false;
+
+protected:
+    static void _bind_methods();
+
+public:
+    enum Protocol : int64_t {
+        PROTOCOL_TCP = 0,
+        PROTOCOL_UDP = 1,
+    };
+
+    void copy_from_native(const PFMatchmakingMatchDetails &p_details);
+    String get_match_id() const;
+    String get_arranged_lobby_connection_string() const;
+    Array get_members() const;
+    PackedStringArray get_region_preferences() const;
+    Dictionary get_server_details() const;
+    bool has_server_details() const;
+};
+
 class PlayFabMatchTicketStateChange : public RefCounted {
     GDCLASS(PlayFabMatchTicketStateChange, RefCounted);
 
@@ -623,6 +653,8 @@ class PlayFabMatchTicket : public RefCounted {
     Array m_members;
     String m_match_id;
     String m_arranged_lobby_connection_string;
+    Ref<PlayFabMatchDetails> m_match_details;
+    HRESULT m_match_details_hresult = S_OK;
     Dictionary m_properties;
     bool m_destroyed = false;
     bool m_completion_received = false;
@@ -661,6 +693,8 @@ public:
     bool is_destroyed() const;
     HRESULT refresh_snapshot();
     void set_match_details(const String &p_match_id, const String &p_arranged_lobby_connection_string);
+    void apply_native_match_details(HRESULT p_get_match_hresult, const PFMatchmakingMatchDetails *p_match);
+    HRESULT get_match_details_hresult() const;
 
     String get_ticket_id() const;
     String get_queue_name() const;
@@ -668,6 +702,7 @@ public:
     Array get_members() const;
     String get_match_id() const;
     String get_arranged_lobby_connection_string() const;
+    Ref<PlayFabMatchDetails> get_match_details() const;
     Dictionary get_properties() const;
     bool is_complete() const;
     bool is_cancelled() const;

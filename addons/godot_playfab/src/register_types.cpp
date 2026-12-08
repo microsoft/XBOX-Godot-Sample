@@ -232,6 +232,7 @@ void initialize_playfab_extension(ModuleInitializationLevel p_level) {
     ClassDB::register_class<PlayFabLobby>();
     ClassDB::register_class<PlayFabMatchmakingMember>();
     ClassDB::register_class<PlayFabMatchmakingTicketConfig>();
+    ClassDB::register_class<PlayFabMatchDetails>();
     ClassDB::register_class<PlayFabMatchTicket>();
     ClassDB::register_class<PlayFabMatchTicketStateChange>();
     ClassDB::register_class<PlayFabMultiplayerStateChange>();

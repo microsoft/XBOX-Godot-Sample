@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PlayFabMatchDetails" inherits="RefCounted" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://raw.githubusercontent.com/godotengine/godot/master/doc/class.xsd">
+	<brief_description>
+		Read-only details of a completed PlayFab match.
+	</brief_description>
+	<description>
+		Read from [member PlayFabMatchTicket.match_details] after the ticket status is [constant PlayFabMatchTicket.STATUS_MATCHED]. The addon copies the native match details into this object, so the data stays readable after the native ticket is destroyed.
+		[member members] is the full match roster from all tickets in the match. It is different from [member PlayFabMatchTicket.members], which contains only the local users of this client.
+		[codeblock]
+		var details := ticket.match_details
+		if details != null:
+		    for member in details.members:
+		        print(member.entity_key.id, " team=", member.team_id, " attributes=", member.attributes)
+		    if details.has_server_details():
+		        print(details.server_details.ipv4_address)
+		[/codeblock]
+	</description>
+	<tutorials></tutorials>
+	<methods>
+		<method name="has_server_details" qualifiers="const"><return type="bool" /><description>Returns [code]true[/code] when the queue allocated a multiplayer server for this match. When [code]false[/code], [member server_details] is empty.</description></method>
+	</methods>
+	<members>
+		<member name="match_id" type="String" setter="" getter="get_match_id">PlayFab match id.</member>
+		<member name="arranged_lobby_connection_string" type="String" setter="" getter="get_arranged_lobby_connection_string">Connection string of the arranged lobby for this match. Pass it to [method PlayFabMultiplayer.join_arranged_lobby_async].</member>
+		<member name="members" type="Array" setter="" getter="get_members">The full match roster. Each entry is a [Dictionary] with these keys: [code]entity_key[/code] ([Dictionary] with [code]id[/code] and [code]type[/code]), [code]team_id[/code] ([String], empty when the queue has no teams), [code]attributes[/code] ([Dictionary] parsed from the member attributes JSON, empty when the JSON is not an object), and [code]attributes_json[/code] ([String], the raw attributes JSON). The getter returns a copy.</member>
+		<member name="region_preferences" type="PackedStringArray" setter="" getter="get_region_preferences">Preferred regions for the match, in order of preference.</member>
+		<member name="server_details" type="Dictionary" setter="" getter="get_server_details">Details of the allocated multiplayer server: [code]fqdn[/code], [code]ipv4_address[/code], [code]region[/code], and [code]ports[/code] (an [Array] of [Dictionary] entries with [code]name[/code], [code]num[/code], and [code]protocol[/code]). Compare [code]protocol[/code] with [constant PROTOCOL_TCP] and [constant PROTOCOL_UDP]. Empty when [method has_server_details] returns [code]false[/code]. The getter returns a copy.</member>
+	</members>
+	<constants>
+		<constant name="PROTOCOL_TCP" value="0">Server port protocol: TCP.</constant>
+		<constant name="PROTOCOL_UDP" value="1">Server port protocol: UDP.</constant>
+	</constants>
+</class>

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <atomic>
+#include <deque>
 #include <set>
 #include <string>
+#include <vector>
 
 #include <godot_cpp/classes/json.hpp>
 
@@ -1701,6 +1703,84 @@ Signal PlayFabLobby::leave_async() {
     return m_owner->_leave_lobby_async(Ref<PlayFabLobby>(this));
 }
 
+void PlayFabMatchDetails::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("get_match_id"), &PlayFabMatchDetails::get_match_id);
+    ClassDB::bind_method(D_METHOD("get_arranged_lobby_connection_string"), &PlayFabMatchDetails::get_arranged_lobby_connection_string);
+    ClassDB::bind_method(D_METHOD("get_members"), &PlayFabMatchDetails::get_members);
+    ClassDB::bind_method(D_METHOD("get_region_preferences"), &PlayFabMatchDetails::get_region_preferences);
+    ClassDB::bind_method(D_METHOD("get_server_details"), &PlayFabMatchDetails::get_server_details);
+    ClassDB::bind_method(D_METHOD("has_server_details"), &PlayFabMatchDetails::has_server_details);
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "match_id"), "", "get_match_id");
+    ADD_PROPERTY(PropertyInfo(Variant::STRING, "arranged_lobby_connection_string"), "", "get_arranged_lobby_connection_string");
+    ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "members"), "", "get_members");
+    ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "region_preferences"), "", "get_region_preferences");
+    ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "server_details"), "", "get_server_details");
+
+    BIND_CONSTANT(PROTOCOL_TCP);
+    BIND_CONSTANT(PROTOCOL_UDP);
+}
+
+void PlayFabMatchDetails::copy_from_native(const PFMatchmakingMatchDetails &p_details) {
+    m_match_id = pf_string(p_details.matchId);
+    m_arranged_lobby_connection_string = pf_string(p_details.lobbyArrangementString);
+
+    m_members.clear();
+    if (p_details.members != nullptr) {
+        for (uint32_t i = 0; i < p_details.memberCount; ++i) {
+            const PFMatchmakingMatchMember &native_member = p_details.members[i];
+            Dictionary member;
+            member["entity_key"] = entity_key_to_dictionary(&native_member.entityKey);
+            member["team_id"] = pf_string(native_member.teamId);
+            const String attributes_json = pf_string(native_member.attributes);
+            Dictionary attributes;
+            if (!attributes_json.is_empty()) {
+                Ref<JSON> parser;
+                parser.instantiate();
+                if (parser->parse(attributes_json) == OK && parser->get_data().get_type() == Variant::DICTIONARY) {
+                    attributes = parser->get_data();
+                }
+            }
+            member["attributes"] = attributes;
+            member["attributes_json"] = attributes_json;
+            m_members.push_back(member);
+        }
+    }
+
+    m_region_preferences.clear();
+    if (p_details.regionPreferences != nullptr) {
+        for (uint32_t i = 0; i < p_details.regionPreferenceCount; ++i) {
+            m_region_preferences.push_back(pf_string(p_details.regionPreferences[i]));
+        }
+    }
+
+    m_server_details.clear();
+    m_has_server_details = p_details.serverDetails != nullptr;
+    if (m_has_server_details) {
+        const PFMultiplayerServerDetails &server = *p_details.serverDetails;
+        m_server_details["fqdn"] = pf_string(server.fqdn);
+        m_server_details["ipv4_address"] = pf_string(server.ipv4Address);
+        m_server_details["region"] = pf_string(server.region);
+        Array ports;
+        if (server.ports != nullptr) {
+            for (uint32_t i = 0; i < server.portCount; ++i) {
+                Dictionary port;
+                port["name"] = pf_string(server.ports[i].name);
+                port["num"] = static_cast<int64_t>(server.ports[i].num);
+                port["protocol"] = static_cast<int64_t>(server.ports[i].protocol);
+                ports.push_back(port);
+            }
+        }
+        m_server_details["ports"] = ports;
+    }
+}
+
+String PlayFabMatchDetails::get_match_id() const { return m_match_id; }
+String PlayFabMatchDetails::get_arranged_lobby_connection_string() const { return m_arranged_lobby_connection_string; }
+Array PlayFabMatchDetails::get_members() const { return m_members.duplicate(true); }
+PackedStringArray PlayFabMatchDetails::get_region_preferences() const { return m_region_preferences; }
+Dictionary PlayFabMatchDetails::get_server_details() const { return m_server_details.duplicate(true); }
+bool PlayFabMatchDetails::has_server_details() const { return m_has_server_details; }
+
 void PlayFabMatchTicket::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_ticket_id"), &PlayFabMatchTicket::get_ticket_id);
     ClassDB::bind_method(D_METHOD("get_queue_name"), &PlayFabMatchTicket::get_queue_name);
@@ -1708,6 +1788,7 @@ void PlayFabMatchTicket::_bind_methods() {
     ClassDB::bind_method(D_METHOD("get_members"), &PlayFabMatchTicket::get_members);
     ClassDB::bind_method(D_METHOD("get_match_id"), &PlayFabMatchTicket::get_match_id);
     ClassDB::bind_method(D_METHOD("get_arranged_lobby_connection_string"), &PlayFabMatchTicket::get_arranged_lobby_connection_string);
+    ClassDB::bind_method(D_METHOD("get_match_details"), &PlayFabMatchTicket::get_match_details);
     ClassDB::bind_method(D_METHOD("get_properties"), &PlayFabMatchTicket::get_properties);
     ClassDB::bind_method(D_METHOD("is_complete"), &PlayFabMatchTicket::is_complete);
     ClassDB::bind_method(D_METHOD("is_cancelled"), &PlayFabMatchTicket::is_cancelled);
@@ -1719,6 +1800,7 @@ void PlayFabMatchTicket::_bind_methods() {
     ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "members"), "", "get_members");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "match_id"), "", "get_match_id");
     ADD_PROPERTY(PropertyInfo(Variant::STRING, "arranged_lobby_connection_string"), "", "get_arranged_lobby_connection_string");
+    ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "match_details", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabMatchDetails"), "", "get_match_details");
     ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "properties"), "", "get_properties");
     ADD_SIGNAL(MethodInfo("state_changed", PropertyInfo(Variant::OBJECT, "change", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT, "PlayFabMatchTicketStateChange")));
 
@@ -1764,6 +1846,69 @@ HRESULT PlayFabMatchTicket::refresh_snapshot() {
         set_match_details(
                 String(m_test_next_native_snapshot.get("match_id", String())),
                 String(m_test_next_native_snapshot.get("arranged_lobby_connection_string", String())));
+        if (m_test_next_native_snapshot.has("match_details_hresult")) {
+            apply_native_match_details(
+                    static_cast<HRESULT>(static_cast<uint32_t>(int64_t(m_test_next_native_snapshot["match_details_hresult"]))),
+                    nullptr);
+        } else if (status == PFMatchmakingTicketStatus::Matched || m_test_next_native_snapshot.has("match_details")) {
+            // Build a short-lived native struct so the fixture exercises the
+            // same deep copy as the SDK path. The storage is released before
+            // the snapshot is read.
+            const Dictionary details = m_test_next_native_snapshot.get("match_details", Dictionary());
+            std::deque<std::string> strings;
+            auto keep = [&strings](const Variant &p_value) -> const char * {
+                strings.emplace_back(String(p_value).utf8().get_data());
+                return strings.back().c_str();
+            };
+            const Array members = details.get("members", Array());
+            std::vector<PFMatchmakingMatchMember> native_members(members.size());
+            for (int64_t i = 0; i < members.size(); ++i) {
+                const Dictionary member = members[i];
+                const Dictionary entity_key = member.get("entity_key", Dictionary());
+                native_members[i].entityKey.id = keep(entity_key.get("id", String()));
+                native_members[i].entityKey.type = keep(entity_key.get("type", String()));
+                native_members[i].teamId = member.has("team_id") ? keep(member["team_id"]) : nullptr;
+                native_members[i].attributes = member.has("attributes_json") ? keep(member["attributes_json"]) : nullptr;
+            }
+            const PackedStringArray regions = details.get("region_preferences", PackedStringArray());
+            std::vector<const char *> native_regions;
+            for (int64_t i = 0; i < regions.size(); ++i) {
+                native_regions.push_back(keep(regions[i]));
+            }
+            PFMultiplayerServerDetails native_server = {};
+            std::vector<PFMultiplayerPort> native_ports;
+            if (details.has("server_details")) {
+                const Dictionary server = details["server_details"];
+                native_server.fqdn = keep(server.get("fqdn", String()));
+                native_server.ipv4Address = keep(server.get("ipv4_address", String()));
+                native_server.region = keep(server.get("region", String()));
+                const Array ports = server.get("ports", Array());
+                for (int64_t i = 0; i < ports.size(); ++i) {
+                    const Dictionary port = ports[i];
+                    PFMultiplayerPort native_port = {};
+                    native_port.name = keep(port.get("name", String()));
+                    native_port.num = static_cast<uint32_t>(int64_t(port.get("num", 0)));
+                    native_port.protocol = static_cast<PFMultiplayerProtocolType>(int64_t(port.get("protocol", 0)));
+                    native_ports.push_back(native_port);
+                }
+                native_server.ports = native_ports.empty() ? nullptr : native_ports.data();
+                native_server.portCount = static_cast<uint32_t>(native_ports.size());
+            }
+            PFMatchmakingMatchDetails native_details = {};
+            native_details.matchId = keep(details.get("match_id", m_test_next_native_snapshot.get("match_id", String())));
+            native_details.lobbyArrangementString = keep(details.get(
+                    "arranged_lobby_connection_string",
+                    m_test_next_native_snapshot.get("arranged_lobby_connection_string", String())));
+            native_details.members = native_members.empty() ? nullptr : native_members.data();
+            native_details.memberCount = static_cast<uint32_t>(native_members.size());
+            native_details.regionPreferences = native_regions.empty() ? nullptr : native_regions.data();
+            native_details.regionPreferenceCount = static_cast<uint32_t>(native_regions.size());
+            native_details.serverDetails = details.has("server_details") ? &native_server : nullptr;
+            apply_native_match_details(S_OK, &native_details);
+        }
+        if (status == PFMatchmakingTicketStatus::Matched && m_match_details.is_null()) {
+            return m_match_details_hresult;
+        }
         return S_OK;
     }
 #endif
@@ -1784,12 +1929,34 @@ HRESULT PlayFabMatchTicket::refresh_snapshot() {
     }
 
     const PFMatchmakingMatchDetails *match = nullptr;
-    if (SUCCEEDED(PFMatchmakingTicketGetMatch(m_ticket_handle, &match)) && match != nullptr) {
-        set_match_details(pf_string(match->matchId), pf_string(match->lobbyArrangementString));
+    const HRESULT match_hr = PFMatchmakingTicketGetMatch(m_ticket_handle, &match);
+    apply_native_match_details(match_hr, match);
+    if (status == PFMatchmakingTicketStatus::Matched && m_match_details.is_null()) {
+        return m_match_details_hresult;
     }
 
     return S_OK;
 }
+
+void PlayFabMatchTicket::apply_native_match_details(HRESULT p_get_match_hresult, const PFMatchmakingMatchDetails *p_match) {
+    if (SUCCEEDED(p_get_match_hresult) && p_match != nullptr) {
+        Ref<PlayFabMatchDetails> details;
+        details.instantiate();
+        details->copy_from_native(*p_match);
+        m_match_details = details;
+        m_match_details_hresult = S_OK;
+        set_match_details(details->get_match_id(), details->get_arranged_lobby_connection_string());
+        return;
+    }
+    // GetMatch is expected to fail before the ticket is matched. Keep the
+    // failure only when the ticket is matched and no snapshot was copied.
+    if (m_status == static_cast<int64_t>(PFMatchmakingTicketStatus::Matched) && m_match_details.is_null()) {
+        m_match_details_hresult = FAILED(p_get_match_hresult) ? p_get_match_hresult : E_UNEXPECTED;
+    }
+}
+
+HRESULT PlayFabMatchTicket::get_match_details_hresult() const { return m_match_details_hresult; }
+Ref<PlayFabMatchDetails> PlayFabMatchTicket::get_match_details() const { return m_match_details; }
 
 void PlayFabMatchTicket::set_match_details(const String &p_match_id, const String &p_arranged_lobby_connection_string) {
     m_match_id = p_match_id;
@@ -3939,7 +4106,16 @@ void PlayFabMultiplayer::_process_matchmaking_state_change(
                 "match_ticket_completed_failed",
                 ticket);
     } else if (ticket->get_status() == static_cast<int64_t>(PFMatchmakingTicketStatus::Matched)) {
-        result = PlayFabResult::ok_result(ticket);
+        if (ticket->get_match_details().is_valid()) {
+            result = PlayFabResult::ok_result(ticket);
+        } else {
+            const HRESULT details_hr = FAILED(ticket->get_match_details_hresult()) ? ticket->get_match_details_hresult() : E_UNEXPECTED;
+            result = multiplayer_hresult_error(
+                    details_hr,
+                    "PlayFab matchmaking ticket matched, but the match details are not available.",
+                    "match_details_unavailable",
+                    ticket);
+        }
     } else {
         result = PlayFabResult::error_result(
                 E_FAIL,
